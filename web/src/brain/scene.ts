@@ -71,7 +71,8 @@ void main() {
   float boost = lit > 1.5 ? 1.7 : (lit < 0.5 ? 0.8 : 1.0);
   gl_PointSize = clamp(size * uSize * uScale / max(0.05, -mv.z) * boost * shown, 0.0, 96.0) * uRatio;
   vColor = color;
-  vAlpha = (lit < 0.5 ? (uAnyLit > 0.5 ? 0.1 : 0.16) : 1.0) * shown;
+  // While something is lit, the rest sit further back (0.07) than a hub's dimmed outsiders do (0.16).
+  vAlpha = (lit < 0.5 ? (uAnyLit > 0.5 ? 0.07 : 0.16) : 1.0) * shown;
 }`;
 
 const POINT_FRAG = /* glsl */ `
@@ -107,7 +108,7 @@ void main() {
   vec3 p = mix(position, target, uMix);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   vColor = color;
-  vLit = uAnyLit > 0.5 ? (lit > 1.5 ? uLitGain : 0.18) : (lit < 0.5 ? 0.2 : 1.0);
+  vLit = uAnyLit > 0.5 ? (lit > 1.5 ? uLitGain : 0.12) : (lit < 0.5 ? 0.2 : 1.0);
 }`;
 
 const LINE_FRAG = /* glsl */ `

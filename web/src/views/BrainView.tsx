@@ -146,11 +146,14 @@ export function BrainView() {
 
       <div class="brain-top">
         {lit && !driven && (
+          // Always in this place while something is lit, so the person knows the view is lit and how to undo it.
           <div class="lit-chip" role="status">
             <span>
-              {lit.label} · {plural(lit.ids.size, 'entry', 'entries')}
+              Lit: {lit.label} · {plural(lit.ids.size, 'entry', 'entries')}
             </span>
-            <Button icon={X} kind="quiet" small aria-label="Clear the lit points" title="Clear (Esc)" onClick={clearLight} />
+            <Button icon={X} kind="quiet" small aria-label="Clear the lit points" title="Clear (Esc)" onClick={clearLight}>
+              {compact ? undefined : 'Clear'}
+            </Button>
           </div>
         )}
         <div class="brain-tools">
