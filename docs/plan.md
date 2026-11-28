@@ -91,7 +91,8 @@ A browser extension, Notion and Evernote connectors, mobile apps, sync between c
 | v0.2.0 | The organiser: the local model (default), outside model and No-AI engines; runs with provenance and undo; `--scope new`; corrections; notes; review; ask |
 | v0.3.0 | The update stream: live capture, background organising of new entries, `skeinwise model` |
 | v1.0.0 | The app: first run, the 3D brain, the reader, hubs, the timeline, themes, the command bar and settings. Agent memory over MCP, with a token for each agent. `setup`, `connect` and `doctor`. Export. Word (.docx) imports |
-| v1.1 | Work tools: read-only Gmail, Google Calendar, Todoist and Slack connectors, and the rest of README's [Coming in 1.1](../README.md#coming-in-11) |
+| v1.1.2 | The MCP tools that move the open app, and the UI revamp |
+| Later | Work tools: read-only Gmail, Google Calendar, Todoist and Slack connectors, and the rest of README's [Coming later](../README.md#coming-later) |
 
 History: the first plan split the app and the MCP servers into v0.4.0 and v0.5.0; they ship together as v1.0.0.
 

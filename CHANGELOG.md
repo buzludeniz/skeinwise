@@ -43,6 +43,8 @@ The MCP tools of 1.1 and the UI revamp.
 - **A lit view reads as lit.** What is lit stands out further, and the chip says what is lit, with Clear. When the
   legend shows one group alone, the same place says so, with Show all.
 - **The legend says who makes the lines.**
+- **The roadmap.** 1.1 is the MCP tools and the UI revamp. The work-tool connectors (Gmail, Google Calendar,
+  Todoist and Slack) and the rest of the README's list once called Coming in 1.1 move to a later release.
 
 ## [1.0.0] - 2026-11-27
 

@@ -5,8 +5,8 @@
 
 # Skeinwise: features
 
-This is the whole design. Parts that are not in 1.0 are marked *(1.1)* when 1.1 brings them, and *(planned)*
-otherwise; the README's [Coming in 1.1](../README.md#coming-in-11) lists the 1.1 ones, and
+This is the whole design. Parts that are not in Skeinwise yet are marked *(later)* when the README's
+[Coming later](../README.md#coming-later) lists them, and *(planned)* otherwise;
 [organiser.md](organiser.md) says exactly what the organiser does today.
 
 ## The record
@@ -31,11 +31,11 @@ The record is one SQLite file, `~/.skeinwise/record.db`, plus Markdown notes in 
 | Gemini (Google Takeout) | `MyActivity.json`; prompts are grouped into threads by 30-minute gaps |
 | Claude Code history | `~/.claude/projects/*/*.jsonl`; text only: tool calls and their results, system reminders and compaction summaries are left out; each entry keeps its project folder and git branch |
 | Codex history | `~/.codex/sessions/**/*.jsonl`; keeps its project folder and git branch |
-| Markdown folders and Obsidian vaults | Front matter, kept with the note as its properties, tags included; `[[links]]`; the date comes from front matter, the file name or the modified time; a folder named `Templates` is skipped. Aliases and folder links (`[[Note\|alias]]`, `[[Folder/Note]]`) are *(1.1)* |
+| Markdown folders and Obsidian vaults | Front matter, kept with the note as its properties, tags included; `[[links]]`; the date comes from front matter, the file name or the modified time; a folder named `Templates` is skipped. Aliases and folder links (`[[Note\|alias]]`, `[[Folder/Note]]`) are *(later)* |
 | Plain text | `.txt` files as notes: UTF-8 or UTF-16, with or without a byte order mark; up to 16 MiB a note |
 | Word | `.docx` files, read on this computer: headings, lists and tables become Markdown; the title comes from the document, its first heading or its file name. A .docx inside a zip is skipped and named |
 
-Other document types, PDF, RTF, HTML and ODT, are *(1.1)*.
+Other document types, PDF, RTF, HTML and ODT, are *(later)*.
 
 Each importer accepts a zip file, a single file or a folder. Unknown fields are skipped, and missing fields don't stop
 an import.
@@ -46,7 +46,7 @@ an import.
 - **A file over 1 GiB** is refused.
 - **A time** more than a day ahead, before 1990 or missing is flagged, and the entry is sorted by when it was seen.
 
-## Connectors *(1.1)*
+## Connectors *(later)*
 
 Not in 1.0. The design:
 
@@ -162,7 +162,7 @@ The record keeps itself current without you running anything.
   engine. If the model server doesn't answer, the status line says so and the next capture tries again.
 - **Stopping.** Closing live mid-run marks that run failed and saves nothing from it, so the next run isn't blocked.
 - **Off switch.** `skeinwise config liveOrganise off` keeps live capture and leaves organising to you.
-- **Connectors** *(1.1)*. Live also pulls from the services you connected, and what a pull brings is organised like a
+- **Connectors** *(later)*. Live also pulls from the services you connected, and what a pull brings is organised like a
   capture.
 - **Downloads** is off by default; `skeinwise config liveDownloads on` turns it on. Then a ChatGPT, Claude or Gemini
   export that lands there is proposed, never imported: review it with `skeinwise live pending` (`--all` for the ones
@@ -222,7 +222,7 @@ still holds, or skip. A skipped note comes back after the next review run.
 - **Usage cap:** a monthly token cap for an outside model. A run that would pass it is refused until the month
   resets.
 - **The record folder** is created with owner-only permissions.
-- Connectors *(1.1)* only read, and their tokens live in the macOS Keychain, never in a file.
+- Connectors *(later)* only read, and their tokens live in the macOS Keychain, never in a file.
 - **The app's server** listens on 127.0.0.1 only and needs a per-install token.
 
 ## Agent memory (MCP)
@@ -244,7 +244,7 @@ Claude Code, Claude desktop, Codex or Cursor, and `skeinwise doctor` checks the 
 
 Details: [mcp.md](mcp.md).
 
-## The stand-in *(1.1)*
+## The stand-in *(later)*
 
 An agent asks your record before it asks you. The `precedent` tool returns the rulings that answer the question (what
 you settled, quoted, dated, with its source) and a verdict: `answered`, `partial`, `unknown` or `must_ask`.

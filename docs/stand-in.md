@@ -5,7 +5,7 @@
 
 # Skeinwise: the stand-in
 
-> **Coming in 1.1.** This is the plan. Skeinwise 1.0 has none of it. Its parts ship in the phases at the end.
+> **Coming later.** This is the plan. Skeinwise has none of it yet. Its parts ship in the phases at the end.
 
 An agent working for you stops to ask small things: which of two names, whether a test belongs in this file, how you
 like a commit message worded. You have answered most of them before, somewhere in your record. The stand-in lets the
