@@ -3,21 +3,57 @@
 // brain already loaded (useBrainModel) with Canvas 2D, and fetches nothing. It draws again when the model, the theme,
 // its size or the screen's pixel ratio changes, and never animates, so reduced motion asks nothing more of it. The
 // rail, and so the sketch, is gone in compact windows. The marks come from miniBrain.ts.
+//
+// It takes only spare room: 72 px tall at most, it is the first thing in the rail to give way in a short window
+// (s7.css), and under MIN_HEIGHT it steps out of sight, the Tab order and the accessibility tree, keeping its slot so
+// it comes back when the room does.
 
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { go } from '../actions.ts';
 import { useBrainModel } from '../brain/useBrain.ts';
 import { miniMarks, type MiniModel } from '../miniBrain.ts';
 import { useApp } from '../store.ts';
 import '../styles/s7.css';
 
+/** Below this height, in CSS pixels, the sketch is too small to read, and it steps out. */
+const MIN_HEIGHT = 40;
+
 export function MiniBrain() {
   const view = useApp((s) => s.view);
   const model = useBrainModel();
   // Not on the Brain, where the brain itself is showing, and not before the record holds an entry.
   if (view === 'brain' || !model || model.input.points.length <= model.hubs.length) return null;
+  return <SketchButton model={model} />;
+}
+
+function SketchButton({ model }: { model: MiniModel }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [out, setOut] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = button.current;
+    if (!el) return;
+    const measure = () => {
+      // Stepped out, it gives the rail's gap back through a negative margin (s7.css), so its slot is that much taller
+      // than it would be showing. Adding the margin measures it as it would show, so it comes back only when it would
+      // still be MIN_HEIGHT tall, and doesn't flicker at the edge.
+      const showing = el.getBoundingClientRect().height + parseFloat(getComputedStyle(el).marginBottom);
+      setOut(showing < MIN_HEIGHT);
+    };
+    const sized = new ResizeObserver(measure);
+    sized.observe(el, { box: 'border-box' });
+    return () => sized.disconnect();
+  }, []);
+
   return (
-    <button type="button" class="mini-brain" aria-label="Open the Brain" title="Open the Brain (1)" onClick={() => go('brain')}>
+    <button
+      type="button"
+      ref={button}
+      class={`mini-brain${out ? ' out' : ''}`}
+      aria-label="Open the Brain"
+      title="Open the Brain (1)"
+      onClick={() => go('brain')}
+    >
       <Sketch model={model} />
     </button>
   );

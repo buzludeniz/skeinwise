@@ -4,10 +4,12 @@
 
 .mini-brain {
   display: block;
-  flex: none;
+  /* It takes only spare room: 72 px at most, and the first thing in the rail to give way in a short window. The shrink
+     is so large beside the other items' 1 that they keep their size until the sketch has nothing left to give. */
+  flex: 0 1000 72px;
+  min-height: 0;
   /* It takes the free space above it, so it sits just over "Woven from", which then needs none of its own. */
   margin-top: auto;
-  height: 72px;
   padding: 0;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -23,6 +25,16 @@
 /* The page's focus ring, keeping the sketch's own corners. */
 .mini-brain:focus-visible {
   border-radius: var(--radius-small);
+}
+
+/* Too small to read (under 40 px, MiniBrain.tsx), it steps out. Hidden, it leaves the Tab order and the accessibility
+   tree but keeps its slot, which MiniBrain.tsx measures to bring it back when the room returns. It drops its border and
+   gives back the rail's 2 px gap (styles.css), so it adds nothing to a rail that is short even without it: the rail is
+   never taller than it was before the sketch. */
+.mini-brain.out {
+  visibility: hidden;
+  border-width: 0;
+  margin-bottom: -2px;
 }
 
 .mini-brain-sketch {
