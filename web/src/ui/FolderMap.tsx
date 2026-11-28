@@ -8,10 +8,10 @@ import { Flame, Moon, Snowflake, Sprout } from 'lucide-preact';
 import type { LucideIcon } from 'lucide-preact';
 import type { Lifecycle, MapFolder } from '../../../src/server/folderMap.ts';
 import { api } from '../api.ts';
-import { fmtNum, plural } from '../format.ts';
+import { plural } from '../format.ts';
 import { useApp } from '../store.ts';
 import { theme } from '../themes.ts';
-import { boxFill, boxName, boxTitle, folderTree, labelTier, layoutMap, LIFECYCLE_LABEL, LIFECYCLE_NOTE } from '../treemap.ts';
+import { boxCount, boxFill, boxName, boxTitle, folderTree, labelTier, layoutMap, LIFECYCLE_LABEL, LIFECYCLE_NOTE } from '../treemap.ts';
 import { useSeriesColors } from './seriesColors.ts';
 
 const ICONS: Record<Lifecycle, LucideIcon> = { new: Sprout, active: Flame, quiet: Moon, alone: Snowflake };
@@ -132,12 +132,16 @@ export function FolderMap({ onPick, onClose }: { onPick: (name: string) => void;
                     title={boxTitle(f)}
                     onClick={() => onPick(f.name)}
                   >
+                    {/* The spaces keep the words apart for assistive tech, which joins the spans' text as it is. */}
                     {tier !== 'none' && <span class="s4-name">{c.label}</span>}
                     {tier === 'full' && (
-                      <span class="s4-meta">
-                        <span class="s4-count">{fmtNum(f.entries)}</span>
-                        <Badge lifecycle={f.lifecycle} />
-                      </span>
+                      <>
+                        {' '}
+                        <span class="s4-meta">
+                          <span class="s4-count">{boxCount(f)}</span>{' '}
+                          <Badge lifecycle={f.lifecycle} />
+                        </span>
+                      </>
                     )}
                   </button>
                 );

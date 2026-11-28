@@ -238,9 +238,18 @@ export const LIFECYCLE_NOTE: Record<Lifecycle, string> = {
   alone: 'Nothing for a year',
 };
 
-/** A box's accessible name, which holds all it shows, so a box too small to label still says what it is. */
+/** A box's count as it shows it: the same words as in its name. */
+export function boxCount(f: MapFolder): string {
+  return plural(f.entries, 'entry', 'entries');
+}
+
+/**
+ * A box's accessible name, which holds all it shows, so a box too small to label still says what it is. What a box
+ * shows (its label, count and badge, in that order) is words of this name in the same order, so a person who says what
+ * they see reaches the box by voice.
+ */
 export function boxName(f: MapFolder): string {
-  return `${f.name}, ${plural(f.entries, 'entry', 'entries')}, ${LIFECYCLE_LABEL[f.lifecycle].toLowerCase()}`;
+  return `${f.name}, ${boxCount(f)}, ${LIFECYCLE_LABEL[f.lifecycle].toLowerCase()}`;
 }
 
 /** A box's tooltip: when the folder's entries begin and end. */

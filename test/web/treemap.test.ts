@@ -6,6 +6,7 @@ import type { Lifecycle, MapFolder } from '../../src/server/folderMap.ts';
 import { contrast, PALETTES, pointColors, THEMES } from '../../web/src/themes.ts';
 import {
   BOX_TINT,
+  boxCount,
   boxFill,
   boxName,
   boxTitle,
@@ -236,6 +237,18 @@ describe('the labels', () => {
     expect(Object.values(LIFECYCLE_LABEL)).toEqual(['New', 'Active', 'Quiet', 'Left alone']);
     expect(boxTitle(folder('Bread', 3))).toBe('Bread: 3 Jan 2025 to 10 Nov 2026');
     expect(boxTitle({ ...folder('Bread', 1), last: '2025-01-03T18:00:00.000Z' })).toBe('Bread: one day, 3 Jan 2025');
+  });
+
+  it("shows words of a box's name, in the order the name says them", () => {
+    const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ');
+    for (const [f, label] of [
+      [folder('Bread', 1234, 'alone'), 'Bread'],
+      [folder('Notes/drafts', 1, 'new'), 'drafts'],
+      [folder('Notes/thesis', 7, 'quiet'), 'Notes/thesis'],
+    ] as const) {
+      expect(boxCount(f)).toBe(f.entries === 1 ? '1 entry' : `${f.entries.toLocaleString('en')} entries`);
+      expect(words(boxName(f))).toContain(words(`${label} ${boxCount(f)} ${LIFECYCLE_LABEL[f.lifecycle]}`));
+    }
   });
 });
 

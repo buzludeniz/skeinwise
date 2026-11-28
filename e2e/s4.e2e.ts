@@ -58,6 +58,8 @@ test.describe.configure({ mode: 'parallel' });
 test('the Map switch draws each folder as a box with its count and badge, and a box filters Threads to it', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
+  // The boxes grow in from 97%, which would move their edges while the positions below are read.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await openThreads(page);
   // The switch sits by the Folders heading in the side list.
   await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('switch', { name: 'Map' })).toBeVisible();
@@ -73,6 +75,7 @@ test('the Map switch draws each folder as a box with its count and badge, and a 
   // The biggest boxes show their name, count and badge.
   const big = folderMap(page).locator('.s4-tier-full').first();
   await expect(big.locator('.s4-name')).toBeVisible();
+  await expect(big.locator('.s4-count')).toHaveText(/^[\d,]+ entr(y|ies)$/);
   await expect(big.locator('.s4-badge')).toHaveText(/^(New|Active|Quiet|Left alone)$/);
   // The legend says what each badge means.
   await expect(folderMap(page).getByRole('list', { name: 'What the badges mean' }).getByRole('listitem')).toHaveCount(4);
