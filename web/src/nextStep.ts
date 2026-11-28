@@ -1,6 +1,7 @@
 // The one thing worth doing next, for the card on the brain's canvas (ui/NextStepCard.tsx): bring files into an
-// empty record, organise a record the organiser hasn't run on, review the notes it flagged, or nothing at all. Pure, so
-// the unit tests can run it without a page.
+// empty record, organise a record the organiser hasn't run on, review the notes it flagged, or nothing at all. The
+// first of these, ADD_STEP, is shown by the brain's own empty state (views/BrainView.tsx) rather than by the card, with
+// these same words. Pure, so the unit tests can run it without a page.
 
 import { fmtNum, plural } from './format.ts';
 import type { ReviewItem, Run } from './types.ts';
@@ -39,17 +40,21 @@ export function hasOrganised(runs: readonly Pick<Run, 'task'>[]): boolean {
   return runs.some((r) => r.task !== 'correction' && r.task !== 'ask');
 }
 
+/**
+ * The step for an empty record. The brain's empty state shows it in place of the card (which draws nothing on an empty
+ * brain), so its sentence and its button's words are written here once, for both.
+ */
+export const ADD_STEP: Readonly<NextStep> = Object.freeze({
+  kind: 'add',
+  key: 'add',
+  sentence: 'Your record is empty: bring in a chat export, a note folder or your agent history.',
+  action: 'Add your first files',
+  busy: false,
+});
+
 /** The step, first match wins: an empty record, then a record not organised yet, then notes waiting for review. */
 export function nextStep(s: StepState): NextStep | null {
-  if (s.entries <= 0) {
-    return {
-      kind: 'add',
-      key: 'add',
-      sentence: 'Your record is empty: bring in a chat export, a note folder or your agent history.',
-      action: 'Add your first files',
-      busy: false,
-    };
-  }
+  if (s.entries <= 0) return ADD_STEP;
   if (!hasOrganised(s.runs)) {
     return {
       kind: 'organise',
