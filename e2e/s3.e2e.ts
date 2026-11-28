@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect as baseExpect, type Page, test } from '@playwright/test';
+import { quietAgents } from './agents.ts';
 import { runFolder } from './run.ts';
 
 // The first load reads the whole record, which takes longer than five seconds on a busy machine.
@@ -13,14 +14,26 @@ const expect = baseExpect.configure({ timeout: 30_000 });
 
 const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').trim();
 
-/** Opens the record past the first run, as the smoke test does. */
-async function openRecord(page: Page) {
+/**
+ * Opens the record past the first run, in `theme` when one is given. The page reads its settings as past the first run
+ * rather than skipping it, which would save that on the server, which every file shares: the smoke test's first test
+ * needs the record still new. It answers its own agents' stream, so no other test's agent moves it, and axe can wait
+ * for an idle network.
+ */
+async function openRecord(page: Page, theme?: string) {
+  await quietAgents(page);
+  await page.route('**/api/settings', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const res = await route.fetch();
+    const body = (await res.json()) as { firstRunDone?: boolean; appearance?: { theme: string } };
+    body.firstRunDone = true;
+    if (theme && body.appearance) body.appearance.theme = theme;
+    await route.fulfill({ response: res, json: body });
+  });
   await page.goto(`/#token=${token()}`);
   const rail = page.getByRole('navigation', { name: 'Views' });
   await expect(rail).toBeVisible();
-  const firstRun = page.getByRole('dialog', { name: 'First run' });
-  if (await firstRun.isVisible()) await firstRun.getByRole('button', { name: 'Skip for now' }).click();
-  await expect(firstRun).toBeHidden();
+  await expect(page.getByRole('dialog', { name: 'First run' })).toHaveCount(0);
   return rail;
 }
 
@@ -130,13 +143,7 @@ for (const theme of ['dusk', 'paper']) {
   test(`axe finds nothing serious in the open drawer, ${theme}`, async ({ page }) => {
     const errors = watchErrors(page);
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.route('**/api/settings', async (route) => {
-      const res = await route.fetch();
-      const body = (await res.json()) as { appearance?: { theme: string } };
-      if (body.appearance) body.appearance.theme = theme;
-      await route.fulfill({ response: res, json: body });
-    });
-    const rail = await openRecord(page);
+    const rail = await openRecord(page, theme);
     await rail.getByRole('button', { name: 'Organiser idle' }).click();
     await expect(page.getByRole('complementary', { name: 'Work' }).getByRole('listitem').first()).toBeVisible();
     await page.waitForLoadState('networkidle');

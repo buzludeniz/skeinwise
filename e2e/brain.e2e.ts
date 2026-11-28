@@ -280,6 +280,8 @@ test("says the brain didn't load, not that WebGL is missing, when its drawing co
   // As after a rebuild: the page asks for the scene by its old file name, and the server no longer has it.
   const sceneFile = /\/assets\/scene-[^/]*\.js$/;
   await page.route(sceneFile, (route) => route.fulfill({ status: 404, body: '' }));
+  // axe waits for an idle network, which the agents' stream never gives unless the test answers it.
+  await quietAgents(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`/?seedview=brain#token=${token()}`);
   await expect(page.getByText("The brain didn't load")).toBeVisible({ timeout: 30_000 });
@@ -312,6 +314,7 @@ test("draws the Timeline's strip, and says it didn't load, not that WebGL is mis
   const broken = await page.context().newPage();
   broken.on('pageerror', (e) => errors.push(String(e)));
   await broken.route(/\/assets\/scene-[^/]*\.js$/, (route) => route.fulfill({ status: 404, body: '' }));
+  await quietAgents(broken);
   await broken.emulateMedia({ reducedMotion: 'reduce' });
   await broken.goto(`/?seedview=brain#token=${token()}`);
   await expect(broken.getByText("The brain didn't load")).toBeVisible({ timeout: 30_000 });
