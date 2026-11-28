@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect as baseExpect, type Locator, type Page, test } from '@playwright/test';
 import { quietAgents } from './agents.ts';
+import { railTo } from './rail.ts';
 import { runFolder } from './run.ts';
 
 // The first load reads the whole record, which takes longer than five seconds on a busy machine.
@@ -14,14 +15,25 @@ const expect = baseExpect.configure({ timeout: 30_000 });
 
 const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').trim();
 
-/** Opens the record past the first run, as the smoke test does. */
-async function openRecord(page: Page): Promise<Locator> {
+/**
+ * Opens the record past the first run, in `theme` if given. The page is told the first run is done rather than skipping
+ * it, so nothing is saved on the server, whose smoke test expects the first run. No agent speaks, and the page's stream
+ * ends as it opens, so a wait for an idle network can end.
+ */
+async function openRecord(page: Page, theme?: string): Promise<Locator> {
+  await quietAgents(page);
+  await page.route('**/api/settings', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const res = await route.fetch();
+    const body = (await res.json()) as { firstRunDone?: boolean; appearance?: { theme: string } };
+    body.firstRunDone = true;
+    if (theme && body.appearance) body.appearance.theme = theme;
+    await route.fulfill({ response: res, json: body });
+  });
   await page.goto(`/#token=${token()}`);
   const rail = page.getByRole('navigation', { name: 'Views' });
   await expect(rail).toBeVisible();
-  const firstRun = page.getByRole('dialog', { name: 'First run' });
-  if (await firstRun.isVisible()) await firstRun.getByRole('button', { name: 'Skip for now' }).click();
-  await expect(firstRun).toBeHidden();
+  await expect(page.getByRole('dialog', { name: 'First run' })).toHaveCount(0);
   return rail;
 }
 
@@ -85,7 +97,7 @@ test('the sketch shows on Threads and not on the Brain, and a click opens the Br
   expect(size.h).toBe(Math.round(size.cssH * ratio));
 
   // Other views carry it too.
-  await rail.getByRole('button', { name: 'Stats' }).click();
+  await railTo(page, 'Stats');
   await expect(page.getByRole('heading', { name: 'Stats', level: 1 })).toBeVisible();
   await expect(mini(rail)).toBeVisible();
 
@@ -100,8 +112,8 @@ test('the sketch is reached by Tab and opens the Brain with Enter', async ({ pag
   await rail.getByRole('button', { name: 'Threads' }).click();
   await expect(mini(rail)).toBeVisible();
 
-  // In the rail's order: after + Add, before "Woven from".
-  await rail.getByRole('button', { name: '+ Add' }).focus();
+  // In the rail's order: after More (folded, with nothing open under it), before "Woven from".
+  await rail.getByRole('button', { name: 'More' }).focus();
   await page.keyboard.press('Tab');
   await expect(mini(rail)).toBeFocused();
   await page.keyboard.press('Tab');
@@ -120,15 +132,7 @@ for (const theme of ['dusk', 'paper']) {
   test(`axe finds nothing serious in the rail with the sketch, ${theme}`, async ({ page }) => {
     const errors = watchErrors(page);
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    // No agent speaks, and the page's stream ends as it opens, so the wait for an idle network can end.
-    await quietAgents(page);
-    await page.route('**/api/settings', async (route) => {
-      const res = await route.fetch();
-      const body = (await res.json()) as { appearance?: { theme: string } };
-      if (body.appearance) body.appearance.theme = theme;
-      await route.fulfill({ response: res, json: body });
-    });
-    const rail = await openRecord(page);
+    const rail = await openRecord(page, theme);
     await rail.getByRole('button', { name: 'Threads' }).click();
     await expect(mini(rail)).toBeVisible();
     await expect.poll(() => inked(mini(rail).locator('canvas'))).toBeGreaterThan(20);
