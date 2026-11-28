@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect as baseExpect, type Locator, type Page, test } from '@playwright/test';
 import { THEMES } from '../web/src/themes.ts';
+import { quietAgents } from './agents.ts';
 import { runFolder } from './run.ts';
 
 // Threads first loads the whole record, which takes longer than five seconds on a busy machine.
@@ -19,6 +20,8 @@ const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').tri
 const BOX_NAME = /^(.+), ([\d,]+) entr(?:y|ies), (new|active|quiet|left alone)$/;
 
 async function openThreads(page: Page): Promise<void> {
+  // The agents' stream stays open, and the axe tests wait for an idle network (e2e/agents.ts).
+  await quietAgents(page);
   await page.goto(`/?seedview=threads#token=${token()}`);
   await expect(page.getByRole('region', { name: 'Threads' })).toBeVisible();
 }
