@@ -36,6 +36,8 @@ export function BrainView() {
   const brain = useApp((s) => s.brain);
   const layout = useApp((s) => s.layout);
   const lit = useApp((s) => s.lit);
+  const isolate = useApp((s) => s.isolate);
+  const isolated = isolate ? model?.legend.find((g) => g.label === isolate) : undefined;
   // An agent's caption says what is lit, so the lit chip waits until it closes (agentWindow.ts).
   const driven = useApp((s) => s.driven !== null);
   const compact = useApp((s) => s.compact);
@@ -153,6 +155,17 @@ export function BrainView() {
             </span>
             <Button icon={X} kind="quiet" small aria-label="Clear the lit points" title="Clear (Esc)" onClick={clearLight}>
               {compact ? undefined : 'Clear'}
+            </Button>
+          </div>
+        )}
+        {!lit && !driven && isolated && (
+          // The same place says when the legend shows one group alone, and how to see them all again.
+          <div class="lit-chip" role="status">
+            <span>
+              Only {isolated.label} · {plural(isolated.count, 'entry', 'entries')}
+            </span>
+            <Button icon={X} kind="quiet" small aria-label="Show every group" title="Show every group" onClick={() => setState({ isolate: null })}>
+              {compact ? undefined : 'Show all'}
             </Button>
           </div>
         )}

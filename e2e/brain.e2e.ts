@@ -327,7 +327,7 @@ test("draws the Timeline's strip, and says it didn't load, not that WebGL is mis
 });
 
 // axe, as e2e/axe.e2e.ts runs it (WCAG 2.0 and 2.1, A and AA; serious and critical fail), over the states that suite
-// doesn't reach: a focused label, a hub's card, an entry's card with its linked entries, and the lit chip. In every
+// doesn't reach: a focused label, a hub's card, an entry's card with its linked entries, the lit chip and one group shown alone. In every
 // theme, wide and compact. The canvas is left out: axe can't see into it.
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -381,6 +381,17 @@ for (const theme of THEMES) {
         await card(page).getByRole('button', { name: 'Light neighbours' }).click();
         await expect(page.locator('.lit-chip')).toBeVisible();
         fails.push(...(await axeFails(page, 'the lit chip')));
+        // The same chip says when the legend shows one group alone, and Show all brings the rest back.
+        await page.getByRole('button', { name: 'Clear the lit points' }).click();
+        await card(page).getByRole('button', { name: 'Close the card' }).click();
+        const group = page.getByRole('list', { name: 'Groups' }).getByRole('button').first();
+        await group.click();
+        await expect(group).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.locator('.lit-chip')).toContainText('Only ');
+        fails.push(...(await axeFails(page, 'one group alone')));
+        await page.getByRole('button', { name: 'Show every group' }).click();
+        await expect(group).toHaveAttribute('aria-pressed', 'false');
+        await expect(page.locator('.lit-chip')).toHaveCount(0);
         expect(fails).toEqual([]);
         expect(errors).toEqual([]);
       });
