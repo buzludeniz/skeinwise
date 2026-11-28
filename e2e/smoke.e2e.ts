@@ -310,6 +310,57 @@ test('glides a chart into the next answer, and lands it at once when the system 
   expect(await steps('Source')).toBe(0);
 });
 
+test('runs the loose thread from the chosen question to under its title, and only underlines the title in a narrow window', async ({ page }) => {
+  const rail = await openRecord(page);
+  await rail.getByRole('button', { name: 'Workbench' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Questions' });
+  const list = panel.getByRole('list', { name: 'Questions' });
+  await expect(panel.locator('svg.loose-thread')).toHaveAttribute('aria-hidden', 'true');
+
+  /** The thread's path and node, and the active question and the title, all in page coordinates. */
+  const where = () =>
+    page.evaluate(() => {
+      const box = document.querySelector('.questions')!.getBoundingClientRect();
+      const node = document.querySelector('.loose-thread-node')!;
+      const item = document.querySelector('.question-list [aria-current="true"]')!.getBoundingClientRect();
+      const title = document.querySelector('.question-head h2 span')!.getBoundingClientRect();
+      return {
+        d: document.querySelector('.loose-thread-line')!.getAttribute('d')!,
+        x: box.left + Number(node.getAttribute('cx')),
+        y: box.top + Number(node.getAttribute('cy')),
+        item: { right: item.right, middle: (item.top + item.bottom) / 2 },
+        title: { left: title.left, bottom: title.bottom },
+      };
+    });
+
+  // Beside the list, it leaves the active question level and turns in the gap to run under the title.
+  let at = await where();
+  expect(at.d).toContain(' C');
+  expect(Math.abs(at.x - at.item.right)).toBeLessThan(1);
+  expect(Math.abs(at.y - at.item.middle)).toBeLessThan(1);
+  const first = at.y;
+
+  // It follows the next question picked, and draws itself in over the glide's time.
+  await list.getByRole('button', { name: 'What came back?' }).click();
+  await expect(panel.getByRole('heading', { name: 'What came back?', level: 2 })).toBeVisible();
+  await expect.poll(async () => (await where()).y).toBeGreaterThan(first);
+  at = await where();
+  expect(Math.abs(at.y - at.item.middle)).toBeLessThan(1);
+  const seconds = () => page.locator('.loose-thread-line').evaluate((p) => parseFloat(getComputedStyle(p).animationDuration));
+  expect(await seconds()).toBeCloseTo(0.42, 2);
+
+  // Under the system's request for less motion it lands at once.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await seconds()).toBeLessThan(0.01);
+
+  // With the list above the title, the node sits at the title's start and the thread only underlines it.
+  await page.setViewportSize({ width: 560, height: 900 });
+  await expect.poll(async () => (await where()).d).not.toContain(' C');
+  at = await where();
+  expect(Math.abs(at.x - at.title.left)).toBeLessThan(1);
+  expect(Math.abs(at.y - (at.title.bottom + 2))).toBeLessThan(1);
+});
+
 test('offers sample data for a question the record cannot answer yet, under a band that says so', async ({ page }) => {
   // The demo record answers every question, so this page is told it has too little for the clock.
   await page.route(/\/api\/questions\/when(\?|$)/, async (route) => {

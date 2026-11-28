@@ -3,7 +3,8 @@
 // another way (rises and falls by source, project, folder or speaker; comebacks of threads or projects). The chart
 // stays up while the next answer is counted, then glides into it (../ui/glide.ts). A question the record can't answer
 // yet can be shown with a made-up sample record instead, under a band that says so. The words and shapes live in
-// ../questions.ts; the server counts (src/server/questions.ts, src/server/questionSample.ts).
+// ../questions.ts; the server counts (src/server/questions.ts, src/server/questionSample.ts). The loose thread runs from
+// the chosen question to under its title (../ui/thread.tsx).
 
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { message } from '../actions.ts';
@@ -13,6 +14,7 @@ import { getState, setState, useApp } from '../store.ts';
 import type { QuestionAnswer, StreamBy } from '../types.ts';
 import { Empty, Segmented, Switch } from '../ui/common.tsx';
 import { useGlide, type Glided } from '../ui/glide.ts';
+import { LooseThread } from '../ui/thread.tsx';
 import { chartHeat, useSeriesColors } from '../ui/seriesColors.ts';
 import { useWidth } from '../ui/useWidth.ts';
 import { CellEntries } from './CellEntries.tsx';
@@ -49,6 +51,8 @@ export function Questions() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Box | null>(null);
   const headId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -85,7 +89,7 @@ export function Questions() {
   const kept = current === null && answer !== null && enough(answer.need) ? answer : null;
   const chart = ready ? current : (shownSample ?? kept);
   return (
-    <div class="questions">
+    <div class="questions" ref={box}>
       <ul class="item-list question-list" aria-label="Questions">
         {QUESTION_ORDER.map((k) => (
           <li key={k}>
@@ -97,7 +101,9 @@ export function Questions() {
       </ul>
       <article class="question" aria-labelledby={headId}>
         <header class="question-head">
-          <h2 id={headId}>{QUESTIONS[key].title}</h2>
+          <h2 id={headId}>
+            <span ref={titleRef}>{QUESTIONS[key].title}</span>
+          </h2>
           <p class="soft">{QUESTIONS[key].answers}</p>
           <p class="question-answer" aria-live="polite">
             {ready ? answerLine(current) : ''}
@@ -133,6 +139,7 @@ export function Questions() {
           <CellEntries path={`questions/${key}/entries`} q={{ mark: open.mark, ...(tz ? { tz } : {}), ...(by ? { by } : {}) }} label={open.name} onClose={() => setOpen(null)} />
         )}
       </article>
+      <LooseThread within={box} title={titleRef} cause={key} />
     </div>
   );
 }
