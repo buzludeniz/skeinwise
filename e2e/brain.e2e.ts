@@ -389,7 +389,7 @@ for (const theme of THEMES) {
         await expect(group).toHaveAttribute('aria-pressed', 'true');
         await expect(page.locator('.lit-chip')).toContainText('Only ');
         fails.push(...(await axeFails(page, 'one group alone')));
-        await page.getByRole('button', { name: 'Show every group' }).click();
+        await page.getByRole('button', { name: 'Show all groups' }).click();
         await expect(group).toHaveAttribute('aria-pressed', 'false');
         await expect(page.locator('.lit-chip')).toHaveCount(0);
         expect(fails).toEqual([]);

@@ -166,7 +166,7 @@ export function BrainView() {
             <span>
               Only {isolated.label} · {plural(isolated.count, 'entry', 'entries')}
             </span>
-            <Button icon={X} kind="quiet" small aria-label="Show every group" title="Show every group" onClick={() => setState({ isolate: null })}>
+            <Button icon={X} kind="quiet" small aria-label="Show all groups" title="Show all groups" onClick={() => setState({ isolate: null })}>
               {compact ? undefined : 'Show all'}
             </Button>
           </div>
