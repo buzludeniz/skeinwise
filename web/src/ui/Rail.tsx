@@ -26,6 +26,7 @@ import { fmtNum } from '../format.ts';
 import { type AppState, getState, setState, type Target, useApp } from '../store.ts';
 import { statusSentence } from '../work.ts';
 import { Logo, MOD } from './common.tsx';
+import { MiniBrain } from './MiniBrain.tsx';
 import { useWork, WorkDrawer } from './WorkDrawer.tsx';
 
 /** What a rail item opens: a view or side panel, the Questions tab, or a new note. */
@@ -166,6 +167,7 @@ export function Rail() {
         <div id="rail-more" class="rail-more-list">
           {more.map(item)}
         </div>
+        <MiniBrain />
         <button type="button" class="rail-foot" onClick={() => go('stats')} title="Open Stats">
           Woven from <strong>{fmtNum(entries)}</strong> {entries === 1 ? 'entry' : 'entries'}
         </button>

@@ -1,0 +1,32 @@
+/* The mini-brain at the foot of the rail (ui/MiniBrain.tsx): a small sketch of the record's clusters that opens the
+   Brain. Theme tokens only: the ground and border here, and the points' own colours on the canvas. No text, so no new
+   text pairing. */
+
+.mini-brain {
+  display: block;
+  flex: none;
+  /* It takes the free space above it, so it sits just over "Woven from", which then needs none of its own. */
+  margin-top: auto;
+  height: 72px;
+  padding: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  overflow: hidden;
+}
+.mini-brain + .rail-foot {
+  margin-top: 0;
+}
+.mini-brain:hover {
+  border-color: var(--ink-soft);
+}
+/* The page's focus ring, keeping the sketch's own corners. */
+.mini-brain:focus-visible {
+  border-radius: var(--radius-small);
+}
+
+.mini-brain-sketch {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
