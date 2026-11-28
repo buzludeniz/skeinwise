@@ -68,7 +68,7 @@ describe('the status sentence', () => {
 
   it('names the step, its request count and the model while a job runs', () => {
     const s = statusSentence(input({ job: job({ line: 'hub: naming hubs (3/12)' }) }));
-    expect(s).toEqual({ full: 'Making hubs: request 3 of 12 · local model qwen3-4b', short: '3 of 12', active: true });
+    expect(s).toEqual({ full: 'Building hubs: request 3 of 12 · local model qwen3-4b', short: '3 of 12', active: true });
   });
 
   it('reads a tag step whose schema name is in brackets, and writes big counts with commas', () => {
@@ -96,12 +96,12 @@ describe('the status sentence', () => {
   it('shows no count before the first progress line, or when the line has none', () => {
     expect(statusSentence(input({ job: job({ engine: 'remote' }) }))).toEqual({
       full: 'Organising · remote model big-1',
-      short: 'Working',
+      short: 'Organising',
       active: true,
     });
     const without = statusSentence(input({ job: job({ line: 'tag (Topics): a batch is done without the model, 4 entries' }) }));
     expect(without.full).toBe('Tagging · local model qwen3-4b');
-    expect(without.short).toBe('Working');
+    expect(without.short).toBe('Tagging');
   });
 
   it('never makes up a count from a line that does not add up', () => {
@@ -114,7 +114,7 @@ describe('the status sentence', () => {
     const going = run({ task: 'layer', engine: 'remote', model: 'big-1', status: 'running', finishedAt: null });
     expect(statusSentence(input({ runs: [going, run()] }))).toEqual({
       full: 'Writing layers · remote model big-1',
-      short: 'Working',
+      short: 'Writing',
       active: true,
     });
   });
@@ -130,7 +130,7 @@ describe('the status sentence', () => {
       active: true,
     });
     expect(statusSentence(input({ live: { on: false, lines: null, error: 'port in use' } }))).toEqual({
-      full: 'Live capture is off after an error',
+      full: 'Live off: capture stopped after an error',
       short: 'Live off',
       active: false,
     });
@@ -138,17 +138,23 @@ describe('the status sentence', () => {
 
   it('puts the organiser before Live capture', () => {
     const s = statusSentence(input({ job: job({ line: 'hub: x (1/2)' }), live: { on: true, lines: null, error: null } }));
-    expect(s.full).toMatch(/^Making hubs/);
+    expect(s.full).toMatch(/^Building hubs/);
   });
 
-  it('keeps the short form within the rail', () => {
-    const shorts = [
-      statusSentence(input()).short,
-      statusSentence(input({ job: job({ line: 'tag (T): b (12345/67890)' }) })).short,
-      statusSentence(input({ live: { on: true, lines: null, error: null } })).short,
-      statusSentence(input({ live: { on: false, lines: null, error: 'x' } })).short,
+  it('keeps the short form within the rail, and inside the sentence that names the button', () => {
+    const tasks = ['tag', 'file', 'link', 'hub', 'layer', 'review', 'ask', 'correction', 'note'] as const;
+    const all = [
+      statusSentence(input()),
+      statusSentence(input({ job: job() })),
+      statusSentence(input({ job: job({ line: 'tag (T): b (12345/67890)' }) })),
+      ...tasks.map((task) => statusSentence(input({ runs: [run({ task, status: 'running', finishedAt: null })] }))),
+      statusSentence(input({ live: { on: true, lines: null, error: null } })),
+      statusSentence(input({ live: { on: false, lines: null, error: 'x' } })),
     ];
-    for (const s of shorts) expect(s.length).toBeLessThanOrEqual(16);
+    for (const s of all) {
+      expect(s.short.length).toBeLessThanOrEqual(16);
+      expect(s.full.toLowerCase()).toContain(s.short.toLowerCase());
+    }
   });
 });
 

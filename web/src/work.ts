@@ -24,12 +24,12 @@ const TASK_NAMES: Record<Task, string> = {
   note: 'Agent note',
 };
 
-/** What a task is doing while it runs, at the start of the status sentence. */
+/** What a task is doing while it runs, at the start of the status sentence. Its first word is the rail's short form. */
 const DOING: Record<Task, string> = {
   tag: 'Tagging',
   file: 'Filing',
   link: 'Linking',
-  hub: 'Making hubs',
+  hub: 'Building hubs',
   layer: 'Writing layers',
   review: 'Reviewing notes',
   ask: 'Answering a question',
@@ -102,13 +102,13 @@ function stepEngine(job: OrganiseJob, step: Step, models: Models): { engine: str
 export interface Sentence {
   /** The whole sentence: the button's accessible name and title. */
   full: string;
-  /** What fits in the 76 px rail. */
+  /** What fits in the 76 px rail: always words of `full`, so the name holds the label a person sees (WCAG 2.5.3). */
   short: string;
   /** True while a run goes or Live capture is on: the rail marks it in the accent. */
   active: boolean;
 }
 
-/** "Organiser idle", "Making hubs: request 3 of 12 · local model qwen3-4b", "Live capture on". */
+/** "Organiser idle", "Building hubs: request 3 of 12 · local model qwen3-4b", "Live capture on". */
 export function statusSentence(input: WorkInput): Sentence {
   const { job, runs, live, models } = input;
   if (jobGoing(job)) {
@@ -118,15 +118,22 @@ export function statusSentence(input: WorkInput): Sentence {
     const count = step.at !== null ? `${fmtNum(step.at)} of ${fmtNum(step.of!)}` : null;
     return {
       full: `${what}${count ? `: request ${count}` : ''} · ${engineText(engine, model)}`,
-      short: count ?? 'Working',
+      short: count ?? firstWord(what),
       active: true,
     };
   }
   const running = runs.find((r) => r.status === 'running');
-  if (running) return { full: `${DOING[running.task]} · ${engineText(running.engine, running.model)}`, short: 'Working', active: true };
+  if (running) {
+    const what = DOING[running.task];
+    return { full: `${what} · ${engineText(running.engine, running.model)}`, short: firstWord(what), active: true };
+  }
   if (live?.on) return { full: 'Live capture on', short: 'Live', active: true };
-  if (live?.error) return { full: 'Live capture is off after an error', short: 'Live off', active: false };
+  if (live?.error) return { full: 'Live off: capture stopped after an error', short: 'Live off', active: false };
   return { full: 'Organiser idle', short: 'Idle', active: false };
+}
+
+function firstWord(text: string): string {
+  return text.split(' ')[0]!;
 }
 
 // The drawer's rows.
