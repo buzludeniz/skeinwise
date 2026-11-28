@@ -93,6 +93,25 @@ describe('the questions as built-in views', () => {
     expect(closestQuestion('garden')).toBeNull();
     expect(closestQuestion('')).toBeNull();
   });
+
+  it('leaves ordinary search phrasing to the search, though it shares a question\'s common words', () => {
+    for (const request of [
+      'show me my AI chats',
+      'who sent me the recipe',
+      'when was the last time I wrote to Sam',
+      'how long ago did I start the garden',
+      'which day did I buy the bike',
+      'more about the shed',
+      'what did I come back with from Lisbon',
+    ]) {
+      expect(closestQuestion(request)?.id ?? null, request).toBeNull();
+    }
+    // The question's own words, and a strong word beside a topic, still open it.
+    expect(closestQuestion('what projects have I left alone?')?.question).toBe('alone');
+    expect(closestQuestion('which topics rose and fell?')?.question).toBe('rose');
+    expect(closestQuestion('did my garden project go stale')?.question).toBe('alone');
+    expect(closestQuestion('when am I most active, morning or night?')?.question).toBe('when');
+  });
 });
 
 describe('resolveSpec', () => {

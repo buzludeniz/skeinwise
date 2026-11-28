@@ -132,13 +132,46 @@ describe('the questions', () => {
       for (let k = 0; k < (i < 3 ? 4 : 1); k++) rows.push(row(`${m}-10T10:00:00Z`, { source: 'Mail' }));
     });
     for (const s of ['A', 'B', 'C', 'D', 'E', 'F']) rows.push(row('2026-11-01T10:00:00Z', { source: s }));
-    const a = streamAnswer(rows, utc, '2026-11-28T12:00:00Z', 'source');
-    expect(a.months).toEqual(months);
+    const a = streamAnswer(rows, utc, '2026-12-02T12:00:00Z', 'source');
+    expect(a.months).toEqual([...months, '2026-12']);
     expect(a.series.map((s) => s.key)).toEqual(['Notes', 'Mail', 'A', 'B', 'C', OTHER_KEY]);
-    expect(a.series.find((s) => s.key === OTHER_KEY)!.counts.at(-1)).toBe(3);
+    expect(a.series.find((s) => s.key === OTHER_KEY)!.counts.at(-2)).toBe(3);
+    expect(a.through).toBe('2026-11');
     expect(a.rose).toEqual({ key: 'Notes', before: 3, after: 15 });
     expect(a.fell).toEqual({ key: 'Mail', before: 12, after: 3 });
     expect(a.need.have).toBe(6);
+  });
+
+  it('rose: folds a source that is itself called Other into the one Other band, and lists it there', () => {
+    const rows: EntryRow[] = [];
+    for (const [s, n] of [['Notes', 9], ['Other', 8], ['Mail', 7], ['A', 6], ['B', 5], ['C', 4], ['D', 3]] as const) {
+      for (let k = 0; k < n; k++) rows.push(row('2026-11-10T10:00:00Z', { source: s }));
+    }
+    const a = streamAnswer(rows, utc, '2026-11-28T12:00:00Z', 'source');
+    expect(a.series.map((s) => s.key)).toEqual(['Notes', 'Mail', 'A', 'B', 'C', OTHER_KEY]);
+    expect(a.series.at(-1)!.counts.at(-1)).toBe(8 + 3);
+    const opts = { now: '2026-11-28T12:00:00Z', zone: 'UTC', by: 'source' };
+    expect(questionEntries('rose', `2026-11|${OTHER_KEY}`, rows, opts)).toHaveLength(11);
+    // With nothing to fold, Other is a source like any other.
+    const few = rows.filter((r) => r.source === 'Other' || r.source === 'Notes');
+    expect(streamAnswer(few, utc, '2026-11-28T12:00:00Z', 'source').series.map((s) => s.key)).toEqual(['Notes', 'Other']);
+    expect(questionEntries('rose', `2026-11|${OTHER_KEY}`, few, opts)).toHaveLength(8);
+  });
+
+  it('rose: leaves the month under way out of the comparison, since it is part-counted', () => {
+    const rows: EntryRow[] = [];
+    for (const m of ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10']) {
+      rows.push(row(`${m}-10T10:00:00Z`, { source: 'Notes' }), row(`${m}-10T10:00:00Z`, { source: 'Mail' }));
+    }
+    // Two days into November, Mail has a burst and Notes has nothing yet: neither is a rise or a fall.
+    for (let k = 0; k < 9; k++) rows.push(row('2026-11-01T10:00:00Z', { source: 'Mail' }));
+    const a = streamAnswer(rows, utc, '2026-11-02T12:00:00Z', 'source');
+    expect(a.months.at(-1)).toBe('2026-11');
+    expect(a.through).toBe('2026-10');
+    expect([a.rose, a.fell]).toEqual([null, null]);
+    // With only five finished months there is nothing to compare yet.
+    const short = streamAnswer(rows.filter((r) => !r.createdAt.startsWith('2026-05')), utc, '2026-11-02T12:00:00Z', 'source');
+    expect([short.through, short.rose, short.fell]).toEqual([null, null, null]);
   });
 
   it('rose: names entries without a project, and keeps to the newest 24 months', () => {
@@ -147,7 +180,8 @@ describe('the questions', () => {
     expect(a.months).toHaveLength(24);
     expect(a.months.at(-1)).toBe('2026-11');
     expect(a.series.map((s) => s.key)).toEqual(['Garden']);
-    expect(a.rose).toEqual({ key: 'Garden', before: 0, after: 1 });
+    expect(a.through).toBe('2026-10');
+    expect(a.rose).toBeNull(); // Garden's one entry is in the month under way
     const b = streamAnswer([row('2026-11-05T10:00:00Z')], utc, '2026-11-28T12:00:00Z', 'project');
     expect(b.series.map((s) => s.key)).toEqual([NO_PROJECT]);
   });
@@ -198,15 +232,25 @@ describe('the questions', () => {
 
   it('alone: ranks projects by how long they have been quiet, or folders when there are no projects', () => {
     const now = '2026-11-28T12:00:00Z';
-    const byProject = aloneAnswer([row('2026-03-01T12:00:00Z', { project: 'Garden' }), row('2026-11-20T12:00:00Z', { project: 'Taxes' }), row('2026-11-27T12:00:00Z')], now);
+    const byProject = aloneAnswer([row('2026-03-01T12:00:00Z', { project: 'Garden' }), row('2026-11-20T12:00:00Z', { project: 'Taxes' }), row('2026-11-27T12:00:00Z')], utc, now);
     expect(byProject.by).toBe('project');
     expect(byProject.groups.map((g) => [g.name, g.quiet])).toEqual([
       ['Garden', 272],
       ['Taxes', 8],
     ]);
-    const byFolder = aloneAnswer([row('2026-11-01T12:00:00Z', { folder: 'Work' }), row('2026-11-27T12:00:00Z')], now);
+    const byFolder = aloneAnswer([row('2026-11-01T12:00:00Z', { folder: 'Work' }), row('2026-11-27T12:00:00Z')], utc, now);
     expect(byFolder.by).toBe('folder');
     expect(byFolder.groups[0]!.name).toBe('Work');
+  });
+
+  it('alone: counts quiet days as local calendar days', () => {
+    // Last night at 23:00 in Berlin is yesterday there, though under 24 hours before this morning's 08:00.
+    const rows = [row('2026-11-27T22:00:00Z', { project: 'Garden' }), row('2026-11-28T06:30:00Z', { project: 'Taxes' })];
+    const berlin = new LocalClock('Europe/Berlin');
+    expect(aloneAnswer(rows, berlin, '2026-11-28T07:00:00Z').groups.map((g) => [g.name, g.quiet])).toEqual([
+      ['Garden', 1],
+      ['Taxes', 0],
+    ]);
   });
 
   it('whose: splits your entries from everyone else\'s, and your share of the last year', () => {

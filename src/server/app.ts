@@ -137,12 +137,15 @@ function questionKey(value: string | undefined): QuestionKey {
 function inZone<T>(tz: string | null, f: (zone: string | undefined) => T): T {
   const zone = tz ?? undefined;
   if (zone !== undefined && !/^[A-Za-z0-9_+\-/]{1,64}$/.test(zone)) throw new HttpError(400, 'tz is a time zone name, such as Europe/Berlin');
-  try {
-    return f(zone);
-  } catch (error) {
-    if (error instanceof RangeError) throw new HttpError(400, `Unknown time zone: ${zone}`);
-    throw error;
+  // Checked before `f` runs, so a RangeError of its own stays a fault of ours rather than becoming the page's.
+  if (zone !== undefined) {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    } catch {
+      throw new HttpError(400, `Unknown time zone: ${zone}`);
+    }
   }
+  return f(zone);
 }
 
 function prop(value: string | null, fallback: TableProp): TableProp {
@@ -354,7 +357,8 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
     ['GET', /^\/api\/questions\/([a-z]+)\/entries$/, (req) => {
       const key = questionKey(req.params[0]);
       const p = req.url.searchParams;
-      const mark = text(p.get('mark'), 'mark', 300);
+      // A mark can carry a folder path, and an imported path may be up to 4096 characters, plus a month and a bar.
+      const mark = text(p.get('mark'), 'mark', 4200);
       const rows = inZone(p.get('tz'), (zone) => questionEntries(key, mark, entryRows(store.db), { now: store.now(), zone, by: p.get('by') }));
       if (!rows) throw new HttpError(400, `This question draws no mark ${JSON.stringify(mark)}`);
       return { total: rows.length, entries: rows.slice(0, 200) };

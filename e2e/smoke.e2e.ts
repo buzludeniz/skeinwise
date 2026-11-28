@@ -210,12 +210,24 @@ test('answers a question with a chart the arrow keys walk, and lists the entries
   const count = label.match(/: (\d+) entr/)![1]!;
   await expect(entries.getByText(new RegExp(`^${count} entr`))).toBeVisible();
   await expect(entries.getByRole('listitem')).toHaveCount(Number(count));
+  // Closing the list hands focus back to the mark, and Enter opens it again.
+  await entries.getByRole('button', { name: 'Close the list' }).click();
+  await expect(entries).toBeHidden();
+  await expect(focused).toHaveAttribute('aria-label', label);
+  await page.keyboard.press('Enter');
+  await expect(entries).toBeVisible();
 
-  // Another question draws its own chart, with a legend for its colours, and closes the list.
+  // Another question draws its own chart, with a legend for its colours, and closes the list without asking the new
+  // question for the old mark's entries.
+  const refused: string[] = [];
+  page.on('response', (r) => {
+    if (r.url().includes('/entries') && r.status() >= 400) refused.push(`${r.status()} ${r.url()}`);
+  });
   await list.getByRole('button', { name: 'Who did the talking?' }).click();
   await expect(panel.getByRole('group', { name: 'Your entries and everyone else’s, by month' })).toBeVisible();
   await expect(panel.getByRole('list', { name: 'Colours' })).toHaveText(/You.*Others/);
   await expect(entries).toBeHidden();
+  expect(refused).toEqual([]);
   await list.getByRole('button', { name: 'Which days was I here?' }).click();
   await expect(panel.getByRole('group', { name: 'Entries on each day of the last year' })).toBeVisible();
   await expect(panel.getByText(/^You were here on \d+ of the last 365 days\./)).toBeVisible();
@@ -374,10 +386,13 @@ test('offers sample data for a question the record cannot answer yet, under a ba
   const panel = page.getByRole('tabpanel', { name: 'Questions' });
   await expect(panel.getByText('Too little to answer yet')).toBeVisible();
   await expect(panel.getByText('This needs 14 days with your entries; the record has 3 so far.')).toBeVisible();
-  await panel.getByRole('switch', { name: 'Show with sample data' }).click();
+  await panel.getByRole('switch', { name: 'Show with sample data' }).focus();
+  await page.keyboard.press('Space');
 
   const band = panel.getByRole('note');
   await expect(band).toContainText('Sample data, not your record.');
+  // The switch moved into the band, and the keyboard's place went with it.
+  await expect(band.getByRole('switch', { name: 'Show with sample data' })).toBeFocused();
   const chart = panel.getByRole('group', { name: 'Your own entries by weekday and hour' });
   await expect(chart).toBeVisible();
   await expect(panel.locator('.question-answer')).toHaveText('');
@@ -393,6 +408,7 @@ test('offers sample data for a question the record cannot answer yet, under a ba
   await expect(panel.getByText('Too little to answer yet')).toBeVisible();
   await expect(band).toBeHidden();
   await expect(chart).toBeHidden();
+  await expect(panel.getByRole('switch', { name: 'Show with sample data' })).toBeFocused();
 });
 
 test('opens a question by its words from the command bar, and by its name from the Views page', async ({ page }) => {

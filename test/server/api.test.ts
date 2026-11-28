@@ -462,7 +462,8 @@ describe('the questions (src/server/questions.ts)', () => {
 
   it('refuses an unknown question or time zone', async () => {
     expect((await api('questions/nope')).status).toBe(404);
-    expect((await api('questions/when?tz=Mars/Olympus')).status).toBe(400);
+    expect(await api('questions/when?tz=Mars/Olympus')).toMatchObject({ status: 400, body: { error: 'Unknown time zone: Mars/Olympus' } });
+    expect((await api('questions/days/entries?tz=Mars/Olympus&mark=2026-11-01')).status).toBe(400);
     expect((await api('questions/when?tz=%3Cscript%3E')).status).toBe(400);
   });
 
@@ -487,6 +488,10 @@ describe('the questions (src/server/questions.ts)', () => {
     expect((await api('questions/when/entries')).status).toBe(400);
     expect((await api('questions/nope/entries?mark=x')).status).toBe(404);
     expect((await api('questions/days/entries?mark=2026-11-01&tz=Mars/Olympus')).status).toBe(400);
+    // A long folder path is a mark like any other, though this one draws nothing.
+    const long = `2026-11|${'deep/'.repeat(100)}notes`;
+    expect(await api(`questions/rose/entries?tz=UTC&by=folder&mark=${encodeURIComponent(long)}`)).toMatchObject({ status: 400, body: { error: `This question draws no mark ${JSON.stringify(long)}` } });
+    expect((await api(`questions/rose/entries?tz=UTC&mark=${'x'.repeat(4201)}`)).status).toBe(413);
   });
 
   it('needs the token', async () => {

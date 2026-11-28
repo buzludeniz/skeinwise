@@ -47,15 +47,23 @@ export function fading(gone: readonly Glided[], t: number): Glided[] {
 
 /** Whether the system asks for less motion, followed live. */
 export function useLessMotion(): boolean {
-  const query = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
-  const [less, setLess] = useState(query?.matches ?? false);
+  const [less, setLess] = useState(() => motionQuery()?.matches ?? false);
   useEffect(() => {
+    const query = motionQuery();
     if (!query) return;
     const on = () => setLess(query.matches);
+    on(); // in case it changed between the first drawing and now
     query.addEventListener('change', on);
     return () => query.removeEventListener('change', on);
   }, []);
   return less;
+}
+
+let reducedMotion: MediaQueryList | null | undefined;
+/** The system's less-motion setting, asked once a page. */
+function motionQuery(): MediaQueryList | null {
+  if (reducedMotion === undefined) reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  return reducedMotion;
 }
 
 interface Frame {

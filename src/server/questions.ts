@@ -276,9 +276,14 @@ export interface StreamAnswer {
   by: StreamBy;
   months: string[];
   series: StreamSeries[];
-  /** The key that grew most from the three months before the last three to the last three, and the one that shrank most. */
+  /**
+   * The key that grew most from the three months before the last three finished months to those three, and the one
+   * that shrank most. The month under way is left out: it is part-counted. `through` is the last month compared, null
+   * until there are six finished months to compare.
+   */
   rose: { key: string; before: number; after: number } | null;
   fell: { key: string; before: number; after: number } | null;
+  through: string | null;
 }
 
 function streamValue(row: EntryRow, by: StreamBy): string {
@@ -302,7 +307,9 @@ export function streamAnswer(rows: readonly EntryRow[], clock: LocalClock, now: 
   const totals = new Map<string, number>();
   for (const { row, t } of all) if (index.has(monthOf(t))) totals.set(streamValue(row, by), (totals.get(streamValue(row, by)) ?? 0) + 1);
   const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k);
-  const kept = ranked.length > STREAM_KEYS ? ranked.slice(0, STREAM_KEYS - 1) : ranked;
+  // When the rest is folded into Other, a value that is itself called Other goes into that band too, rather than
+  // drawing a second band of the same name.
+  const kept = ranked.length > STREAM_KEYS ? ranked.filter((k) => k !== OTHER_KEY).slice(0, STREAM_KEYS - 1) : ranked;
   const keys = ranked.length > STREAM_KEYS ? [...kept, OTHER_KEY] : kept;
   const keyIndex = new Map(keys.map((k, i) => [k, i]));
   const series: StreamSeries[] = keys.map((key) => ({ key, counts: new Array<number>(months.length).fill(0) }));
@@ -314,9 +321,11 @@ export function streamAnswer(rows: readonly EntryRow[], clock: LocalClock, now: 
   }
   let rose: StreamAnswer['rose'] = null;
   let fell: StreamAnswer['fell'] = null;
-  if (months.length >= 6) {
+  // The months end with the one under way, which is part-counted: compare up to the month before it.
+  const n = months.at(-1) === monthOf(Date.parse(now)) ? months.length - 1 : months.length;
+  const through = n >= 6 ? months[n - 1]! : null;
+  if (through) {
     const sum = (c: number[], from: number, to: number) => c.slice(from, to).reduce((a, b) => a + b, 0);
-    const n = months.length;
     for (const s of series) {
       const before = sum(s.counts, n - 6, n - 3);
       const after = sum(s.counts, n - 3, n);
@@ -325,7 +334,7 @@ export function streamAnswer(rows: readonly EntryRow[], clock: LocalClock, now: 
       if (change < 0 && (!fell || change < fell.after - fell.before)) fell = { key: s.key, before, after };
     }
   }
-  return { key: 'rose', need: { have: withEntries.size, ...NEEDS.rose }, by, months, series, rose, fell };
+  return { key: 'rose', need: { have: withEntries.size, ...NEEDS.rose }, by, months, series, rose, fell, through };
 }
 
 // 4. What came back? Threads or projects that went quiet for a month or more, then had a new entry.
@@ -471,7 +480,7 @@ export interface AloneAnswer {
   groups: AloneGroup[];
 }
 
-export function aloneAnswer(rows: readonly EntryRow[], now: string): AloneAnswer {
+export function aloneAnswer(rows: readonly EntryRow[], clock: LocalClock, now: string): AloneAnswer {
   const by = rows.some((r) => r.project !== null) ? 'project' : 'folder';
   const groups = new Map<string, { count: number; last: number }>();
   for (const { row, t } of timed(rows)) {
@@ -483,9 +492,10 @@ export function aloneAnswer(rows: readonly EntryRow[], now: string): AloneAnswer
       g.last = Math.max(g.last, t);
     } else groups.set(name, { count: 1, last: t });
   }
-  const at = Date.parse(now);
+  // Quiet days are local calendar days: an entry last night counts as one day ago this morning, not none.
+  const today = clock.dayNumber(Date.parse(now));
   const list = [...groups.entries()]
-    .map(([name, g]) => ({ name, count: g.count, last: new Date(g.last).toISOString(), quiet: Math.max(0, Math.floor((at - g.last) / DAY)) }))
+    .map(([name, g]) => ({ name, count: g.count, last: new Date(g.last).toISOString(), quiet: Math.max(0, today - clock.dayNumber(g.last)) }))
     .sort((a, b) => b.quiet - a.quiet || b.count - a.count || a.name.localeCompare(b.name));
   return { key: 'alone', need: { have: groups.size, ...NEEDS.alone }, by, groups: list.slice(0, MAX_ALONE) };
 }
@@ -552,7 +562,7 @@ export function answerQuestion(key: QuestionKey, rows: readonly ThreadRow[], opt
     case 'lifespan':
       return lifespanAnswer(rows);
     case 'alone':
-      return aloneAnswer(rows, now);
+      return aloneAnswer(rows, clock, now);
     case 'whose':
       return whoseAnswer(rows, clock, now);
   }
@@ -599,7 +609,8 @@ function markTest(key: QuestionKey, mark: string, rows: readonly ThreadRow[], cl
       return (row, t) => {
         if (monthOf(t) !== month) return false;
         const v = streamValue(row, by);
-        return keys.has(v) ? v === band : band === OTHER_KEY;
+        // The Other band holds a value called Other, and everything folded into it.
+        return band === OTHER_KEY ? v === OTHER_KEY || !keys.has(v) : v === band;
       };
     }
     case 'back':
@@ -634,6 +645,6 @@ export function questionEntries(key: QuestionKey, mark: string, rows: readonly T
   if (!test) return null;
   return timed(rows)
     .filter(({ row, t }) => test(row, t))
-    .map(({ row }) => row)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    .sort((a, b) => b.t - a.t)
+    .map(({ row }) => row);
 }

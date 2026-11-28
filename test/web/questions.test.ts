@@ -47,6 +47,7 @@ const stream: StreamAnswer = {
     { key: 'you', counts: [4, 0, 2] },
     { key: 'Ada', counts: [2, 2, 0] },
   ],
+  through: null,
   rose: null,
   fell: null,
 };
@@ -119,9 +120,10 @@ describe('answerLine', () => {
   });
 
   it('reads what rose and fell, under the names the bands go by', () => {
-    expect(answerLine(stream)).toBe('Rises and falls need six months of entries to compare.');
-    const six = { ...stream, months: ['a', 'b', 'c', 'd', 'e', 'f'], rose: { key: 'you', before: 2, after: 9 }, fell: { key: 'Ada', before: 5, after: 1 } };
-    expect(answerLine(six)).toBe('In the last three months, You rose most (from 2 to 9 entries) and Ada fell most (from 5 to 1), against the three before.');
+    expect(answerLine(stream)).toBe('Rises and falls need six finished months of entries to compare.');
+    const six = { ...stream, through: '2026-10', rose: { key: 'you', before: 2, after: 9 }, fell: { key: 'Ada', before: 5, after: 1 } };
+    expect(answerLine(six)).toBe('In the three months to the end of Oct 2026, You rose most (from 2 to 9 entries) and Ada fell most (from 5 to 1), against the three before.');
+    expect(answerLine({ ...six, rose: null, fell: null })).toBe('In the three months to the end of Oct 2026, nothing rose or fell against the three before.');
   });
 
   it('reads the latest comeback, how long ideas live and what was left alone', () => {
@@ -364,6 +366,17 @@ describe('moving between marks', () => {
     expect(go('r1c0', 'right')).toBe('r1c2');
     expect(go('r0c2', 'down')).toBe('r1c2');
     expect(go('r1c2', 'down')).toBe('r2c1');
+  });
+
+  it('reaches every one of the boxes drawn on the same spot, in list order', () => {
+    // Three identical comeback arcs, and one further right.
+    const arc = (key: string, x: number): Box => ({ key, x, y: 0, w: 40, h: 20, mark: key, arc: true, name: key, label: key });
+    const arcs = [arc('a', 0), arc('b', 0), arc('c', 0), arc('d', 60)];
+    const step = (from: number, dir: 'left' | 'right' | 'up' | 'down') => arcs[nearest(arcs, from, dir)]!.key;
+    expect([step(0, 'right'), step(1, 'right'), step(2, 'right')]).toEqual(['b', 'c', 'd']);
+    expect([step(0, 'down'), step(1, 'down'), step(2, 'down')]).toEqual(['b', 'c', 'c']);
+    expect([step(3, 'left'), step(2, 'left'), step(1, 'left'), step(0, 'left')]).toEqual(['a', 'b', 'a', 'a']);
+    expect([step(2, 'up'), step(1, 'up'), step(0, 'up')]).toEqual(['b', 'a', 'a']);
   });
 
   it('steps over the figure by position unless it is a list', () => {

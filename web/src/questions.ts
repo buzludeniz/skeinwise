@@ -61,13 +61,14 @@ export function answerLine(a: QuestionAnswer): string {
       return a.longest >= 2 && a.longestEnd ? `${here} Your longest run was ${fmtNum(a.longest)} days in a row, ending ${fmtDate(a.longestEnd)}.` : `${here} No two days in a row yet.`;
     }
     case 'rose': {
-      if (a.months.length < 6) return 'Rises and falls need six months of entries to compare.';
+      if (!a.through) return 'Rises and falls need six finished months of entries to compare.';
       const name = (k: string) => (a.by === 'speaker' ? speakerName(k) : k);
       const parts: string[] = [];
       if (a.rose) parts.push(`${name(a.rose.key)} rose most (from ${fmtNum(a.rose.before)} to ${fmtNum(a.rose.after)} entries)`);
       if (a.fell) parts.push(`${name(a.fell.key)} fell most (from ${fmtNum(a.fell.before)} to ${fmtNum(a.fell.after)})`);
-      if (!parts.length) return 'Nothing rose or fell in the last three months, against the three before.';
-      return `In the last three months, ${parts.join(' and ')}, against the three before.`;
+      const span = `In the three months to the end of ${fmtMonth(a.through)}`;
+      if (!parts.length) return `${span}, nothing rose or fell against the three before.`;
+      return `${span}, ${parts.join(' and ')}, against the three before.`;
     }
     case 'back': {
       const latest = a.arcs[0];
@@ -496,7 +497,8 @@ export function stepMark(fig: Pick<Figure, 'boxes' | 'nav'>, from: number, dir: 
 
 /**
  * The nearest box with entries in a direction from box `from`, preferring one in line with it; `from` itself when
- * there is none that way.
+ * there is none that way. Boxes drawn on the same spot (two comebacks over the same days) come next in list order:
+ * right and down step forward through them, left and up back.
  */
 export function nearest(boxes: readonly Box[], from: number, dir: Direction): number {
   const a = boxes[from];
@@ -509,9 +511,15 @@ export function nearest(boxes: readonly Box[], from: number, dir: Direction): nu
     if (i === from || b.mark === null) return;
     const dx = b.x + b.w / 2 - ax;
     const dy = b.y + b.h / 2 - ay;
-    const along = dir === 'right' ? dx : dir === 'left' ? -dx : dir === 'down' ? dy : -dy;
-    if (along <= 0.5) return;
-    const s = along + 2 * (dir === 'left' || dir === 'right' ? Math.abs(dy) : Math.abs(dx));
+    let s: number;
+    if (Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) {
+      if (dir === 'right' || dir === 'down' ? i < from : i > from) return;
+      s = Math.abs(i - from) * 1e-6; // nearer than any box apart
+    } else {
+      const along = dir === 'right' ? dx : dir === 'left' ? -dx : dir === 'down' ? dy : -dy;
+      if (along <= 0.5) return;
+      s = along + 2 * (dir === 'left' || dir === 'right' ? Math.abs(dy) : Math.abs(dx));
+    }
     if (s < score) {
       score = s;
       best = i;

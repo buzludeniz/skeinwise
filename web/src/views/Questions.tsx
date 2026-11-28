@@ -49,7 +49,12 @@ export function Questions() {
   const [sample, setSample] = useState(false);
   const [sampleAnswer, setSampleAnswer] = useState<QuestionAnswer | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<Box | null>(null);
+  // The mark whose entries are listed, with the question and grouping it belongs to: after a switch, until the effect
+  // below clears it, an old mark must not be asked of the new question.
+  const [opened, setOpened] = useState<{ box: Box; on: string } | null>(null);
+  const on = `${key}|${by ?? ''}`;
+  const open = opened?.on === on ? opened.box : null;
+  const setOpen = (b: Box | null) => setOpened(b ? { box: b, on } : null);
   const headId = useId();
   const box = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
@@ -57,7 +62,7 @@ export function Questions() {
   useEffect(() => {
     let live = true;
     setError(null);
-    setOpen(null);
+    setOpened(null);
     api.get<QuestionAnswer>(`questions/${key}${qs({ tz, by })}`).then(
       (a) => live && setAnswer(a),
       (e: unknown) => live && setError(message(e)),
@@ -66,6 +71,12 @@ export function Questions() {
       live = false;
     };
   }, [key, by, revision]);
+
+  // Closing the list hands focus back to the chart's mark (the one in the Tab order), not to the page.
+  const closeEntries = () => {
+    box.current?.querySelector<SVGElement>('svg [data-mark][tabindex="0"]')?.focus();
+    setOpen(null);
+  };
 
   const fits = (a: QuestionAnswer | null): a is QuestionAnswer => a !== null && a.key === key && (by === undefined || ('by' in a && a.by === by));
   const current = fits(answer) ? answer : null;
@@ -88,6 +99,21 @@ export function Questions() {
   // While the next answer is counted, the last one that drew a chart stays up, so the chart can glide into the next.
   const kept = current === null && answer !== null && enough(answer.need) ? answer : null;
   const chart = ready ? current : (shownSample ?? kept);
+
+  // The sample switch moves between the empty state and the sample's band, so its focus goes with it.
+  const switchMoved = useRef(false);
+  const flipSample = (v: boolean) => {
+    switchMoved.current = true;
+    setSample(v);
+  };
+  useEffect(() => {
+    if (!switchMoved.current) return;
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    const sw = box.current?.querySelector<HTMLElement>('.question button[role="switch"]');
+    if (lost && sw) sw.focus();
+    if (!sample || shownSample || error) switchMoved.current = false;
+  });
+
   return (
     <div class="questions" ref={box}>
       <ul class="item-list question-list" aria-label="Questions">
@@ -120,7 +146,7 @@ export function Questions() {
             <p>
               <strong>Sample data, not your record.</strong> {needLine(current.need)}
             </p>
-            <Switch label="Show with sample data" checked={sample} onChange={setSample} />
+            <Switch label="Show with sample data" checked={sample} onChange={flipSample} />
           </div>
         )}
         {error ? (
@@ -130,13 +156,13 @@ export function Questions() {
         ) : short ? (
           <Empty title="Too little to answer yet">
             <p>{needLine(current.need)}</p>
-            <Switch label="Show with sample data" checked={sample} onChange={setSample} />
+            <Switch label="Show with sample data" checked={sample} onChange={flipSample} />
           </Empty>
         ) : (
           <p class="soft pad">Counting…</p>
         )}
         {open?.mark && (
-          <CellEntries path={`questions/${key}/entries`} q={{ mark: open.mark, ...(tz ? { tz } : {}), ...(by ? { by } : {}) }} label={open.name} onClose={() => setOpen(null)} />
+          <CellEntries path={`questions/${key}/entries`} q={{ mark: open.mark, ...(tz ? { tz } : {}), ...(by ? { by } : {}) }} label={open.name} onClose={closeEntries} />
         )}
       </article>
       <LooseThread within={box} title={titleRef} cause={key} />
@@ -212,14 +238,15 @@ function FigureSvg({ figure, cause, width, colors, onMark }: { figure: Figure; c
   const { boxes } = figure;
   const glide = useGlide(boxes, cause);
   const [focus, setFocus] = useState<string | null>(null);
-  const marks = useRef(new Map<string, SVGElement>());
+  // One ref for the chart, not one a mark: those would be dropped and set again for every mark on every frame of a glide.
+  const svg = useRef<SVGSVGElement>(null);
   const at = boxes.findIndex((b) => b.key === focus && b.mark !== null);
   const active = at >= 0 ? at : firstMark(boxes);
   const move = (to: number) => {
     const b = boxes[to];
     if (!b) return;
     setFocus(b.key);
-    marks.current.get(b.key)?.focus();
+    svg.current?.querySelector<SVGElement>(`[data-mark="${to}"]`)?.focus();
   };
   const onKey = (i: number, e: KeyboardEvent) => {
     const dir = ARROWS[e.key];
@@ -236,7 +263,7 @@ function FigureSvg({ figure, cause, width, colors, onMark }: { figure: Figure; c
     move(to);
   };
   return (
-    <svg width={width} height={figure.height} role="group" aria-label={figure.summary}>
+    <svg ref={svg} width={width} height={figure.height} role="group" aria-label={figure.summary}>
       {figure.rules.map((r) => (
         <line key={r.key} class="grid" x1={r.x1} y1={r.y1} x2={r.x2} y2={r.y2} />
       ))}
@@ -259,10 +286,7 @@ function FigureSvg({ figure, cause, width, colors, onMark }: { figure: Figure; c
         if (b.mark === null)
           return <rect key={b.key} class="cell" x={g.x} y={g.y} width={g.w} height={g.h} rx={Math.min(3, g.w / 4)} fill={paint(b, colors)} opacity={g.fade} aria-hidden="true" />;
         const mark = {
-          ref: (el: SVGElement | null) => {
-            if (el) marks.current.set(b.key, el);
-            else marks.current.delete(b.key);
-          },
+          'data-mark': i,
           role: onMark ? ('button' as const) : ('img' as const),
           tabIndex: i === active ? 0 : -1,
           'aria-label': b.label,

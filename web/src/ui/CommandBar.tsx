@@ -287,7 +287,9 @@ function Bar({ initial }: { initial: string }) {
       });
     }
     if (result && result.query === q.replace(/^(open)\s+/i, '')) {
-      if (result.question) out.unshift({ key: 'ask', icon: CircleHelp, title: `Ask: ${q}`, meta: 'Answers with your own entries', run: ask });
+      // Ask goes first, after the question row when there is one: the row Enter takes stays the same once the search lands.
+      const first = asked ? out.findIndex((r) => r.key === `question-${asked.id}`) + 1 : 0;
+      if (result.question) out.splice(first, 0, { key: 'ask', icon: CircleHelp, title: `Ask: ${q}`, meta: 'Answers with your own entries', run: ask });
       for (const h of result.hits) {
         out.push({
           key: `hit-${h.id}`,
