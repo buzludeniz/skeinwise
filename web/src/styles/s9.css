@@ -1,0 +1,50 @@
+/* The AI's status in a compact window (ui/Compact.tsx): the item that leads More's sheet, the dot on the More tab while
+   work goes on, and the work drawer sized for a narrow window. Theme tokens only. The dot is --accent on the tab bar's
+   --panel, a pairing test/web/work.test.ts already checks in every theme. */
+
+/* The status item spans the sheet's three columns, so the whole sentence fits on one line or two. Two classes, so it
+   wins over .sheet-item in styles.css whichever loads first. */
+.sheet-item.sheet-status {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.sheet-item.sheet-status svg {
+  flex: none;
+  color: var(--ink-soft);
+}
+.sheet-item.sheet-status.active svg {
+  color: var(--accent);
+}
+
+/* The dot on the More tab: static, at the icon's top left, clear of the review badge on its right. */
+.tab-dot {
+  position: absolute;
+  top: 5px;
+  right: calc(50% + 7px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* Forced colours drop backgrounds; the dot keeps showing in the system's text colour, as the rail's marks do. */
+@media (forced-colors: active) {
+  .tab-dot {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
+/* The drawer takes the window's width less the gap on each side, and stops a gap above the tab bar (about 60 px, the
+   figure the compact side panel keeps clear of too). */
+.compact .work-drawer {
+  left: var(--gap);
+  right: var(--gap);
+  width: auto;
+  bottom: calc(60px + env(safe-area-inset-bottom) + var(--gap));
+}
