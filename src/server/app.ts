@@ -17,6 +17,7 @@ import { streamAsk } from './ask-stream.ts';
 import { backup } from './backup.ts';
 import { cellEntries, parseFilter, tableCounts, type TableProp, tides, timelineBuckets } from './buckets.ts';
 import { CliOnly, ConfigError, readConfig, TABLE_PROPS, writeConfig } from './config.ts';
+import { folderMap } from './folderMap.ts';
 import { findAgents, findSources, preview } from './found.ts';
 import type { AppLive } from './live.ts';
 import { appendDaily, createNote, NoteError, noteTitles, ownFile, saveEntry } from './notes.ts';
@@ -489,6 +490,8 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
       }
     }],
     ['POST', /^\/api\/requests\/(\d+)\/refuse$/, (req) => ({ refused: refuseRequest(home, waitingRequest(id(req.params[0])), new Date().toISOString()) })],
+    // Threads' folder map: each folder's size, first and last entry, and lifecycle (./folderMap.ts).
+    ['GET', /^\/api\/folders\/map$/, () => ({ folders: folderMap(entryRows(store.db), store.now()) })],
     ['POST', /^\/api\/folders\/merge$/, async (req) => {
       const { from, into } = await req.json();
       const ref = (v: unknown, what: string) => (typeof v === 'number' ? String(v) : text(v, what, 300));
