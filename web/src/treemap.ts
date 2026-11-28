@@ -232,10 +232,10 @@ export const LIFECYCLE_LABEL: Record<Lifecycle, string> = { new: 'New', active: 
 
 /** What each badge means, for the legend. The day counts are the server's (src/server/folderMap.ts). */
 export const LIFECYCLE_NOTE: Record<Lifecycle, string> = {
-  new: 'first entry in the last 30 days',
-  active: 'an entry in the last 90 days',
-  quiet: 'nothing for 90 days',
-  alone: 'nothing for a year',
+  new: 'First entry in the last 30 days',
+  active: 'An entry in the last 90 days',
+  quiet: 'Nothing for 90 days',
+  alone: 'Nothing for a year',
 };
 
 /** A box's accessible name, which holds all it shows, so a box too small to label still says what it is. */

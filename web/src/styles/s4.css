@@ -1,0 +1,179 @@
+/* The folder map in Threads (web/src/ui/FolderMap.tsx). Colours are the theme's tokens; each box's fill and its edge
+   colour (--s4-color) come from the person's palette, set by the component. The global reduced-motion rule in
+   styles.css stops the boxes' entrance. */
+
+.threads > .s4-map {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-direction: column;
+  border-right: 0;
+}
+
+.compact .threads > .s4-map {
+  grid-column: 1 / -1;
+}
+
+/* The Map switch beside the Folders heading in the side list, and beside the section chips in compact mode. */
+
+.s4-folders-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.s4-folders-head h3 {
+  flex: 1;
+}
+
+.s4-switch {
+  margin: 8px 10px 0 0;
+  font-size: var(--text-small);
+  color: var(--ink);
+}
+
+.s4-switch .switch {
+  gap: 6px;
+}
+
+.s4-compact-switch {
+  margin: 6px 0 0;
+}
+
+.s4-head h2 {
+  margin-bottom: 4px;
+}
+
+.s4-head p {
+  margin: 0 0 8px;
+}
+
+.s4-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.s4-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.s4-canvas {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 320px;
+  margin: 12px 14px 16px;
+}
+
+.s4-note {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.s4-boxes {
+  position: absolute;
+  inset: 0;
+}
+
+.s4-group {
+  position: absolute;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  pointer-events: none;
+}
+
+.s4-group-name {
+  display: block;
+  padding: 2px 8px 0;
+  font-size: var(--text-small);
+  line-height: 16px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.s4-box {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 6px 8px 6px 11px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: inset 3px 0 0 var(--s4-color);
+  color: var(--ink);
+  text-align: left;
+  animation: s4-in 420ms ease-in-out both;
+}
+
+.s4-box:hover {
+  border-color: var(--ink-soft);
+}
+
+.s4-box:focus-visible {
+  z-index: 1;
+  outline-offset: 1px;
+}
+
+.s4-tier-none {
+  padding: 0;
+  border-radius: 4px;
+}
+
+.s4-name {
+  max-width: 100%;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.s4-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: var(--text-small);
+}
+
+.s4-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.s4-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: var(--text-small);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.s4-badge-new {
+  border-color: var(--accent);
+}
+
+.s4-badge-alone {
+  border-style: dashed;
+}
+
+@keyframes s4-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}

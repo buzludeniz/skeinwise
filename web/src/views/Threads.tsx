@@ -1,13 +1,15 @@
 // Threads: folders and hubs, then threads and notes, then the reader.
 
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { RefObject } from 'preact';
 import { Database, FileText, FolderTree, Inbox, ListChecks, MessagesSquare, Network, Workflow } from 'lucide-preact';
 import type { LucideIcon } from 'lucide-preact';
 import { openEntry, openNav, openPanel, openThread } from '../actions.ts';
 import { fmtDate, fmtNum, plural, speakerName } from '../format.ts';
 import { folderCounts, INBOX, type NavFilter, navItems, type NavSort, sourceCounts } from '../nav.ts';
 import { type NavSection, useApp } from '../store.ts';
-import { Empty, Segmented, Select } from '../ui/common.tsx';
+import { Empty, Segmented, Select, Switch } from '../ui/common.tsx';
+import { FolderMap } from '../ui/FolderMap.tsx';
 import { FoldersList, HubsList, ReviewList, RunsList } from './Organiser.tsx';
 import { Reader } from './Reader.tsx';
 
@@ -32,7 +34,23 @@ function NavRow({ section, icon: Icon, label, count }: { section: NavSection; ic
   );
 }
 
-function Sections() {
+/** The folder map's on and off, beside the Folders heading or the section chips. */
+interface MapToggle {
+  map: boolean;
+  onMap: (on: boolean) => void;
+  /** Holds the switch, so closing the map can hand it the focus. */
+  switchBox: RefObject<HTMLSpanElement | null>;
+}
+
+function MapSwitch({ map, onMap, switchBox, compact }: MapToggle & { compact?: boolean }) {
+  return (
+    <span class={compact ? 's4-switch s4-compact-switch' : 's4-switch'} ref={switchBox}>
+      <Switch checked={map} onChange={onMap} label="Map" />
+    </span>
+  );
+}
+
+function Sections(toggle: MapToggle) {
   const brain = useApp((s) => s.brain);
   const review = useApp((s) => s.organiser.review.filter((r) => r.status === 'open').length);
   const runs = useApp((s) => s.organiser.runs.length);
@@ -48,11 +66,14 @@ function Sections() {
         <NavRow section={{ kind: 'review' }} icon={ListChecks} label="Review" count={review || undefined} />
         <NavRow section={{ kind: 'runs' }} icon={Workflow} label="Runs" count={runs || undefined} />
       </ul>
-      <h3>
-        <button type="button" class="link" onClick={() => openNav({ kind: 'folders' })}>
-          Folders
-        </button>
-      </h3>
+      <div class="s4-folders-head">
+        <h3>
+          <button type="button" class="link" onClick={() => openNav({ kind: 'folders' })}>
+            Folders
+          </button>
+        </h3>
+        <MapSwitch {...toggle} />
+      </div>
       <ul>
         {(brain?.folders ?? []).map((name, i) =>
           filed && name === INBOX ? null : <NavRow key={name} section={{ kind: 'folder', key: name }} icon={FolderTree} label={name} count={fmtNum(fc[i] ?? 0)} />,
@@ -231,26 +252,54 @@ function Middle() {
 export function Threads() {
   const panel = useApp((s) => s.panel);
   const compact = useApp((s) => s.compact);
+  const nav = useApp((s) => s.nav);
   const target = panel && (panel.kind === 'entry' || panel.kind === 'thread') ? panel : null;
+  // The folder map stands in for the list and the reader while it is on.
+  const [map, setMap] = useState(false);
+  const switchBox = useRef<HTMLSpanElement>(null);
+  const closeMap = () => {
+    setMap(false);
+    switchBox.current?.querySelector('button')?.focus();
+  };
+  // Any other way to a section (a row in the side list, a chip, the command bar) puts the list back.
+  const navAt = useRef(nav);
+  useEffect(() => {
+    if (navAt.current === nav) return;
+    navAt.current = nav;
+    setMap(false);
+  }, [nav]);
+  const toggle: MapToggle = { map, onMap: setMap, switchBox };
   return (
-    <section class={`view threads${target ? ' reading' : ''}`} aria-label="Threads">
-      {!compact && <Sections />}
-      {compact && <CompactSections />}
-      <Middle />
-      <section class="nav-col nav-reader" aria-label="Reader">
-        {target ? (
-          <Reader target={target} />
-        ) : (
-          <Empty title="Pick a thread or a note">
-            <p>It opens here, with its layers, neighbours and history.</p>
-          </Empty>
-        )}
-      </section>
+    <section class={`view threads${target && !map ? ' reading' : ''}`} aria-label="Threads">
+      {!compact && <Sections {...toggle} />}
+      {compact && <CompactSections {...toggle} />}
+      {map ? (
+        <FolderMap
+          onPick={(name) => {
+            openNav({ kind: 'folder', key: name });
+            closeMap();
+          }}
+          onClose={closeMap}
+        />
+      ) : (
+        <>
+          <Middle />
+          <section class="nav-col nav-reader" aria-label="Reader">
+            {target ? (
+              <Reader target={target} />
+            ) : (
+              <Empty title="Pick a thread or a note">
+                <p>It opens here, with its layers, neighbours and history.</p>
+              </Empty>
+            )}
+          </section>
+        </>
+      )}
     </section>
   );
 }
 
-function CompactSections() {
+function CompactSections(toggle: MapToggle) {
   const nav = useApp((s) => s.nav);
   const options: [string, string][] = [
     ['inbox', 'Inbox'],
@@ -262,6 +311,7 @@ function CompactSections() {
   return (
     <div class="nav-chips">
       <Segmented label="Section" options={options} value={nav.kind} onChange={(k) => openNav({ kind: k as 'inbox' })} />
+      <MapSwitch {...toggle} compact />
     </div>
   );
 }
