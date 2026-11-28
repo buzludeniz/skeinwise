@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect as baseExpect, type Page, test } from '@playwright/test';
 import { quietAgents } from './agents.ts';
+import { railTo } from './rail.ts';
 import { runFolder } from './run.ts';
 
 // The first load reads the whole record, which takes longer than five seconds on a busy machine.
@@ -117,7 +118,7 @@ test('the rail says the organiser is idle, and the drawer opens and closes from 
 test('the drawer takes Escape before a side panel under it', async ({ page }) => {
   const errors = watchErrors(page);
   const rail = await openRecord(page);
-  await rail.getByRole('button', { name: 'Guide' }).click();
+  await railTo(page, 'Guide');
   const guide = page.getByRole('complementary', { name: 'Reading your brain' });
   await expect(guide).toBeVisible();
 

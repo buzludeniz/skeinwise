@@ -78,24 +78,28 @@ threads and hubs. When they finish, a three-tip tour and **Done**.
 
 ## Rail
 
-A narrow column on the left, icon above label:
+A narrow column on the left, icon above label, in three tiers under Search: the places, the verbs, then **More**, which
+folds the rest away.
 
-| Item | Icon | Opens |
-|---|---|---|
-| Search ⌘K | `search` | The command bar |
-| Brain | `brain` | The 3D view of the record |
-| Threads | `compass` | Folders, hubs, threads and notes in columns |
-| Stats | `hash` | Plain figures about the record |
-| Timeline | `calendar-range` | Activity over time |
-| Profile | `user-round` | What the record says about you |
-| Workbench | `flask-conical` | The table builder and Activity |
-| Views | `layout-dashboard` | Charts and lists you pick or describe |
-| Assistant | `list-todo` | Your brief, open loops and tasks |
-| Guide | `graduation-cap` | How to read the brain |
-| + Add | `plus` | Add files, a note or a source |
+| Tier | Item | Key | Icon | Opens |
+|---|---|---|---|---|
+| | Search | ⌘K | `search` | The command bar |
+| Places | Brain | 1 | `brain` | The 3D view of the record |
+| | Threads | 2 | `compass` | Folders, hubs, threads and notes in columns |
+| | Questions | 3 | `message-circle-question-mark` | Plain questions about the record, answered with charts (the Workbench's first tab) |
+| Verbs | Write | | `pen-line` | A new note |
+| | Add | | `plus` | Add files, a note or a source |
+| More | Stats | 4 | `hash` | Plain figures about the record |
+| | Timeline | 5 | `calendar-range` | Activity over time |
+| | Profile | 6 | `user-round` | What the record says about you |
+| | Workbench | 7 | `flask-conical` | The table builder and Activity |
+| | Views | 8 | `layout-dashboard` | Charts and lists you pick or describe |
+| | Assistant | 9 | `list-todo` | Your brief, open loops and tasks |
+| | Guide | | `graduation-cap` | How to read the brain |
 
-Keys 1 to 9 open the first nine items after Search; + Add has no key. A Review badge sits on Threads when notes wait
-for review. The footer reads "Woven from N entries" and links to Stats.
+More starts folded each time the app opens. Folded, it still shows the item that is open, so the rail always says
+where you are; the keys reach its items either way. A Review badge sits on Threads when notes wait for review. The
+footer reads "Woven from N entries" and links to Stats, and under it the AI's status opens the work drawer.
 
 ## Brain
 

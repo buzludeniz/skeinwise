@@ -761,9 +761,28 @@ code {
   right: 9px;
 }
 
-.rail-add {
-  margin-top: 6px;
+/* The verbs (Write, Add) read a shade stronger than the places, since they make something. */
+.rail-verb {
   color: var(--ink);
+}
+
+/* More folds the views past the places and verbs; its chevron turns over when it is open. */
+.rail-more svg {
+  transition: transform 0.15s ease-out;
+}
+
+.rail-more.open svg {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-more svg {
+    transition: none;
+  }
+}
+
+.rail-more-list {
+  display: contents;
 }
 
 .rail-sep {

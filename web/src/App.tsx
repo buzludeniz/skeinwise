@@ -13,7 +13,7 @@ import { AppMenu } from './ui/AppMenu.tsx';
 import { CommandBar } from './ui/CommandBar.tsx';
 import { Button, Logo } from './ui/common.tsx';
 import { CompactTabs } from './ui/Compact.tsx';
-import { RAIL, Rail } from './ui/Rail.tsx';
+import { openRail, RAIL_KEYS, Rail } from './ui/Rail.tsx';
 import { Settings } from './ui/Settings.tsx';
 import { AddPanel } from './views/Add.tsx';
 import { BrainView } from './views/BrainView.tsx';
@@ -71,7 +71,7 @@ function useShortcuts() {
       }
       if (!mod && !e.altKey && /^[1-9]$/.test(e.key) && !typing(e.target) && !s.editor) {
         e.preventDefault();
-        go(RAIL[Number(e.key) - 1]!.target);
+        openRail(RAIL_KEYS[Number(e.key) - 1]!);
       }
     };
     window.addEventListener('keydown', onKey);

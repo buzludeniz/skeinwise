@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { fileRequest } from '../src/mcp/requests.ts';
 import { fakeAgent } from './agents.ts';
+import { railTo } from './rail.ts';
 import { runFolder } from './run.ts';
 
 const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').trim();
@@ -39,9 +40,9 @@ test('opens the record, finds an entry and moves between views', async ({ page }
   const rail = page.getByRole('navigation', { name: 'Views' });
   await rail.getByRole('button', { name: 'Threads' }).click();
   await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible();
-  await rail.getByRole('button', { name: 'Stats' }).click();
+  await railTo(page, 'Stats');
   await expect(page.getByRole('heading', { name: 'Stats', level: 1 })).toBeVisible();
-  await rail.getByRole('button', { name: 'Timeline' }).click();
+  await railTo(page, 'Timeline');
   await expect(page.getByRole('heading', { name: 'Timeline', level: 1 })).toBeVisible();
 
   // Settings open from the keyboard and close with Escape.
@@ -66,8 +67,47 @@ async function openRecord(page: Page) {
   return rail;
 }
 
+test('shows the places and the verbs, and folds the other views under More', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const rail = await openRecord(page);
+  const more = rail.getByRole('button', { name: 'More' });
+  const item = (name: string) => rail.getByRole('button', { name, exact: true });
+  await expect(item('Questions')).toBeVisible();
+  await expect(item('Write')).toBeVisible();
+  await expect(item('Add')).toBeVisible();
+
+  // More starts folded; it unfolds and folds again, and says which it is.
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(item('Stats')).toHaveCount(0);
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await expect(item('Stats')).toBeVisible();
+  await expect(item('Guide')).toBeVisible();
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(item('Stats')).toHaveCount(0);
+
+  // The keys reach the items either way: 3 opens Questions, 4 opens Stats, which then shows under the folded More.
+  await page.keyboard.press('3');
+  await expect(page.getByRole('tabpanel', { name: 'Questions' })).toBeVisible();
+  await expect(item('Questions')).toHaveAttribute('aria-current', 'page');
+  await page.keyboard.press('4');
+  await expect(page.getByRole('heading', { name: 'Stats', level: 1 })).toBeVisible();
+  await expect(item('Stats')).toHaveAttribute('aria-current', 'page');
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+
+  // Workbench opens on its tables, so it and Questions light up apart.
+  await railTo(page, 'Workbench');
+  await expect(item('Workbench')).toHaveAttribute('aria-current', 'page');
+  await expect(item('Questions')).not.toHaveAttribute('aria-current', 'page');
+  expect(errors).toEqual([]);
+});
+
 test('moves focus into a side panel when it opens and back when it closes', async ({ page }) => {
   const rail = await openRecord(page);
+  // Guide sits under More, which stays unfolded while the panel opens and closes.
+  await rail.getByRole('button', { name: 'More' }).click();
   const guide = rail.getByRole('button', { name: 'Guide' });
   const panel = page.getByRole('complementary', { name: 'Reading your brain' });
   const heading = panel.getByRole('heading', { name: 'Reading your brain', level: 2 });
@@ -140,9 +180,9 @@ test('keeps focus in the reader when its content changes, and moves along the ta
 
 test("moves along Workbench's tabs and its choices with the arrow keys", async ({ page }) => {
   const rail = await openRecord(page);
-  await rail.getByRole('button', { name: 'Workbench' }).click();
+  await rail.getByRole('button', { name: 'Questions' }).click();
   const tab = (name: string) => page.getByRole('tablist', { name: 'Workbench' }).getByRole('tab', { name, exact: true });
-  // The Workbench opens on Questions; the arrows wrap at both ends.
+  // The rail's Questions opens the Workbench on its Questions tab; the arrows wrap at both ends.
   await expect(tab('Questions')).toHaveAttribute('aria-selected', 'true');
   await tab('Questions').focus();
   await page.keyboard.press('ArrowLeft');
@@ -180,7 +220,7 @@ test("moves along Workbench's tabs and its choices with the arrow keys", async (
 
 test('answers a question with a chart the arrow keys walk, and lists the entries behind a mark', async ({ page }) => {
   const rail = await openRecord(page);
-  await rail.getByRole('button', { name: 'Workbench' }).click();
+  await rail.getByRole('button', { name: 'Questions' }).click();
   const panel = page.getByRole('tabpanel', { name: 'Questions' });
   const list = panel.getByRole('list', { name: 'Questions' });
   await expect(list.getByRole('button', { name: 'When do I write?' })).toHaveAttribute('aria-current', 'true');
@@ -237,7 +277,7 @@ test('answers a question with a chart the arrow keys walk, and lists the entries
 
 test('draws bands by any key, comeback arcs, lifelines and quiet bars, each walked by the keys', async ({ page }) => {
   const rail = await openRecord(page);
-  await rail.getByRole('button', { name: 'Workbench' }).click();
+  await rail.getByRole('button', { name: 'Questions' }).click();
   const panel = page.getByRole('tabpanel', { name: 'Questions' });
   const list = panel.getByRole('list', { name: 'Questions' });
   const colours = panel.getByRole('list', { name: 'Colours' });
@@ -294,7 +334,7 @@ test('draws bands by any key, comeback arcs, lifelines and quiet bars, each walk
 
 test('glides a chart into the next answer, and lands it at once when the system asks for less motion', async ({ page }) => {
   const rail = await openRecord(page);
-  await rail.getByRole('button', { name: 'Workbench' }).click();
+  await rail.getByRole('button', { name: 'Questions' }).click();
   const panel = page.getByRole('tabpanel', { name: 'Questions' });
   await panel.getByRole('list', { name: 'Questions' }).getByRole('button', { name: 'What rose and fell?' }).click();
   await expect(panel.getByRole('group', { name: 'Entries each month, by source' })).toBeVisible();
@@ -326,7 +366,7 @@ test('glides a chart into the next answer, and lands it at once when the system 
 
 test('runs the loose thread from the chosen question to under its title, and only underlines the title in a narrow window', async ({ page }) => {
   const rail = await openRecord(page);
-  await rail.getByRole('button', { name: 'Workbench' }).click();
+  await rail.getByRole('button', { name: 'Questions' }).click();
   const panel = page.getByRole('tabpanel', { name: 'Questions' });
   const list = panel.getByRole('list', { name: 'Questions' });
   await expect(panel.locator('svg.loose-thread')).toHaveAttribute('aria-hidden', 'true');
@@ -384,7 +424,7 @@ test('offers sample data for a question the record cannot answer yet, under a ba
     await route.fulfill({ response: res, json: body });
   });
   const rail = await openRecord(page);
-  await rail.getByRole('button', { name: 'Workbench' }).click();
+  await rail.getByRole('button', { name: 'Questions' }).click();
   const panel = page.getByRole('tabpanel', { name: 'Questions' });
   await expect(panel.getByText('Too little to answer yet')).toBeVisible();
   await expect(panel.getByText('This needs 14 days with your entries; the record has 3 so far.')).toBeVisible();
@@ -433,7 +473,7 @@ test('opens a question by its words from the command bar, and by its name from t
   await expect(bar).toBeHidden();
 
   // The Views page lists the questions by name, and each opens in the Workbench.
-  await rail.getByRole('button', { name: 'Views' }).click();
+  await railTo(page, 'Views');
   const views = page.getByRole('region', { name: 'Views', exact: true });
   await views.getByRole('list', { name: 'Questions' }).getByRole('button', { name: 'What came back?' }).click();
   await expect(panel.getByRole('heading', { name: 'What came back?', level: 2 })).toBeVisible();
@@ -487,7 +527,7 @@ test("follows an agent that moves the view, shows its line as text, and Back put
   await expect(caption.locator('b')).toHaveCount(0);
   await expect(caption.getByText('Driven by Test agent')).toBeVisible();
   await expect(caption.getByRole('list', { name: 'Shown' }).getByRole('listitem').first()).toHaveText(hub.name);
-  await expect(rail.getByRole('button', { name: 'Brain' })).toHaveAttribute('aria-current', 'page');
+  await expect(rail.getByRole('button', { name: 'Brain', exact: true })).toHaveAttribute('aria-current', 'page');
   // The view starts under the caption, not behind it.
   const bar = (await caption.boundingBox())!;
   expect((await page.locator('.main > .view').boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);

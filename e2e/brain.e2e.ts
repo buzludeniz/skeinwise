@@ -10,6 +10,7 @@ import { type BrainData, type BrainPoint, packBrain } from '../src/server/querie
 import type { EntryLines } from '../src/server/organiser.ts';
 import { THEMES } from '../web/src/themes.ts';
 import { quietAgents } from './agents.ts';
+import { railTo } from './rail.ts';
 import { runFolder } from './run.ts';
 
 const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').trim();
@@ -307,7 +308,7 @@ test("draws the Timeline's strip, and says it didn't load, not that WebGL is mis
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`/?seedview=brain#token=${token()}`);
   await expect(page.locator('.brain-host canvas')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Timeline' }).click();
+  await railTo(page, 'Timeline');
   await expect(page.locator('.strip canvas')).toBeVisible();
   await expect(page.getByText("This browser can't draw the strip")).toHaveCount(0);
 
@@ -318,7 +319,7 @@ test("draws the Timeline's strip, and says it didn't load, not that WebGL is mis
   await broken.emulateMedia({ reducedMotion: 'reduce' });
   await broken.goto(`/?seedview=brain#token=${token()}`);
   await expect(broken.getByText("The brain didn't load")).toBeVisible({ timeout: 30_000 });
-  await broken.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Timeline' }).click();
+  await railTo(broken, 'Timeline');
   await expect(broken.getByText('Open a new tab at the address Skeinwise printed when it started')).toBeVisible();
   await expect(broken.getByText("This browser can't draw the strip")).toHaveCount(0);
   expect(await axeFails(broken, "the strip didn't load")).toEqual([]);
