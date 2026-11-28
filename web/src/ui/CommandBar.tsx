@@ -62,6 +62,7 @@ const PLACES: [string[], string, () => void][] = [
   [['inbox'], 'Inbox', () => openNav({ kind: 'inbox' })],
   [['activity layout', 'rings', 'years'], 'Activity layout', () => setLayout('rings')],
   [['clusters'], 'Clusters', () => setLayout('clusters')],
+  [['stream layout', 'stream', 'months'], 'Stream layout', () => setLayout('stream')],
   [['settings', 'preferences'], 'Settings', () => setState({ settingsOpen: true })],
 ];
 

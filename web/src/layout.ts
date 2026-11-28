@@ -2,6 +2,10 @@
 // activity (one ring per year, seen from above), and flat clusters. Pure and seeded: the same record always gives the same picture.
 // Units: the brain is about 2.4 wide; y is up, +z is the front.
 
+import type { LocalClock } from '../../src/server/questions.ts';
+import type { LAYOUTS } from '../../src/server/config.ts';
+import { browserClock, isTimeKey, TIME_LAYOUTS } from './layouts/index.ts';
+
 export interface LayoutPoint {
   id: number;
   /** 0 message, 1 note, 2 file. */
@@ -16,7 +20,8 @@ export interface LayoutPoint {
   group: number;
 }
 
-export type Layout = 'brain' | 'rings' | 'clusters';
+/** The layouts, from the one list the settings and the agent window check against (a type import: config.ts is Node's). */
+export type Layout = (typeof LAYOUTS)[number];
 type V3 = [number, number, number];
 
 /** A small fast seeded generator (mulberry32), 0 ≤ n < 1. */
@@ -355,7 +360,9 @@ export function stripLayout(points: readonly LayoutPoint[], sources: readonly { 
   return pos;
 }
 
-export function layoutFor(kind: Layout, points: readonly LayoutPoint[]): Float32Array {
+/** A time layout reads each point's local day in the clock's zone: the browser's own unless one is given. */
+export function layoutFor(kind: Layout, points: readonly LayoutPoint[], clock?: LocalClock): Float32Array {
+  if (isTimeKey(kind)) return TIME_LAYOUTS[kind].place(points, clock ?? browserClock());
   return kind === 'rings' ? ringsLayout(points) : kind === 'clusters' ? clustersLayout(points) : brainLayout(points);
 }
 
