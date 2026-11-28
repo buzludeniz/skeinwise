@@ -1,13 +1,15 @@
 // A concept hub: the organiser's reading of a set of entries, every line citing your own dated words.
 
 import { useEffect, useState } from 'preact/hooks';
-import { Brain, Merge, PencilLine, RefreshCw, ThumbsDown } from 'lucide-preact';
+import { Brain, Merge, PencilLine, RefreshCw, Sparkles, ThumbsDown } from 'lucide-preact';
 import { changed, closePanel, engineName, go, light, loadRecord, message, openEntry, organise, postRunUndo, toast } from '../actions.ts';
 import { api } from '../api.ts';
-import { fmtDate, plural } from '../format.ts';
+import { fmtDate } from '../format.ts';
+import { addedLine, hubLine, namedByYou } from '../provenance.ts';
 import { useApp } from '../store.ts';
 import type { HubDetail, HubItem } from '../types.ts';
 import { Button, Empty, SidePanel } from '../ui/common.tsx';
+import { AddedBand } from './Reader.tsx';
 
 const SECTIONS: ['in_short' | 'what_you_found' | 'open_ends', string][] = [
   ['in_short', 'In short'],
@@ -36,6 +38,7 @@ export function HubPanel({ id }: { id: number }) {
   const revision = useApp((s) => s.revision);
   const job = useApp((s) => s.job);
   const spokes = useApp((s) => s.brain?.hubs.find((h) => h.id === id)?.entries ?? null);
+  const runs = useApp((s) => s.organiser.runs);
   const [detail, setDetail] = useState<HubDetail | null>(null);
   const [missing, setMissing] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
@@ -95,14 +98,36 @@ export function HubPanel({ id }: { id: number }) {
   };
   const refresh = () => void organise({ task: 'hub', scope: 'all' }).catch((error: unknown) => toast(message(error), { tone: 'error' }));
   const going = job !== null && !job.finished;
+  // The sections are the organiser's (or an agent's), on the band with their run's line. The name is the organiser's
+  // too, unless you renamed the hub: then it stays plain.
+  const added = addedLine(hub.runId, run?.engine, run ? engineName(run.engine, run.model) : null);
+  const yourName = namedByYou(runs, hub);
+  const sections = SECTIONS.map(([key, label]) => (
+    <section key={key} class="reader-section">
+      <h3>{label}</h3>
+      {hub.sections[key].length ? (
+        <ul class="hub-items">
+          {hub.sections[key].map((item, i) => (
+            <Item key={i} item={item} />
+          ))}
+        </ul>
+      ) : (
+        <p class="soft">Nothing here yet.</p>
+      )}
+    </section>
+  ));
 
   return (
     <SidePanel title={hub.name} label="Concept hub" onClose={closePanel}>
       <p class="eyebrow">Concept hub</p>
-      <p class="band band-machine">
-        The organiser’s reading of {plural(detail.total, 'entry', 'entries')} of yours, not your words. Written by{' '}
-        {run ? engineName(run.engine, run.model) : 'the organiser'} in run {hub.runId}.
-      </p>
+      {yourName ? (
+        <p class="s1-name soft">Named by you</p>
+      ) : (
+        <p class="s1-name s1-marked">
+          <Sparkles size={14} class="s1-mark" aria-hidden="true" />
+          Named by the organiser
+        </p>
+      )}
       {naming !== null && (
         <form
           class="row"
@@ -120,20 +145,7 @@ export function HubPanel({ id }: { id: number }) {
           </Button>
         </form>
       )}
-      {SECTIONS.map(([key, label]) => (
-        <section key={key} class="reader-section">
-          <h3>{label}</h3>
-          {hub.sections[key].length ? (
-            <ul class="hub-items">
-              {hub.sections[key].map((item, i) => (
-                <Item key={i} item={item} />
-              ))}
-            </ul>
-          ) : (
-            <p class="soft">Nothing here yet.</p>
-          )}
-        </section>
-      ))}
+      {added ? <AddedBand line={hubLine(added, detail.total)}>{sections}</AddedBand> : sections}
       {mergeNote && (
         <p class="soft small" role="status">
           Merging two hubs isn’t in the organiser yet. Rename one, or mark the weaker one not useful.
