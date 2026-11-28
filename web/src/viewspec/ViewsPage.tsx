@@ -5,11 +5,11 @@
 // local model.
 
 import { useEffect, useState } from 'preact/hooks';
-import { Save, Sparkles, X } from 'lucide-preact';
+import { ChartColumn, Save, Sparkles, X } from 'lucide-preact';
 import { changed, message, openEntry, openThread, toast } from '../actions.ts';
 import { api } from '../api.ts';
 import { fmtDate, plural, speakerName } from '../format.ts';
-import { useApp } from '../store.ts';
+import { setState, useApp } from '../store.ts';
 import { Button, Empty, Segmented } from '../ui/common.tsx';
 import { Grid, Plot, valueLabel } from './primitives.ts';
 import type { CellReply, Drawn, ListItem, SavedView, ViewDataReply, ViewForm, ViewsIndex, ViewSpec } from './types.ts';
@@ -303,6 +303,17 @@ export function ViewsPage() {
             <li key={b.id}>
               <button type="button" class="chip" aria-pressed={shown?.from === 'builtin' && shown.id === b.id} onClick={() => setShown(builtinShown(b))}>
                 {b.spec.title}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <h2 id="views-questions">Questions</h2>
+        <ul class="saved-views" aria-labelledby="views-questions">
+          {index.questions.map((q) => (
+            <li key={q.id}>
+              <button type="button" class="chip" onClick={() => setState({ view: 'workbench', workbenchTab: 'questions', question: q.question, editor: null })}>
+                <ChartColumn size={12} aria-hidden="true" />
+                {q.title}
               </button>
             </li>
           ))}

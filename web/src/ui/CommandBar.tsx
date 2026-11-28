@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { LucideIcon } from 'lucide-preact';
-import { ArrowRight, Brain, CircleHelp, FilePlus2, FileText, Lock, MessageSquareText, NotebookPen, Palette, Search, Sparkles, Undo2 } from 'lucide-preact';
+import { ArrowRight, Brain, ChartColumn, CircleHelp, FilePlus2, FileText, Lock, MessageSquareText, NotebookPen, Palette, Search, Sparkles, Undo2 } from 'lucide-preact';
 import {
   canUndo,
   closeCommand,
@@ -22,6 +22,7 @@ import {
   toast,
   undo,
 } from '../actions.ts';
+import { closestQuestion } from '../../../src/viewspec/builtins.ts';
 import { api, qs } from '../api.ts';
 import { entryTitle, fmtDate, plural, speakerName } from '../format.ts';
 import { snippetHtml } from '../markdown.ts';
@@ -71,6 +72,7 @@ const HINTS: [string, string][] = [
   ['go to …', 'Brain, Timeline, Workbench, Review, Settings…'],
   ['theme …', THEMES.map((t) => t.name).join(', ')],
   ['when did I first mention …?', 'Ask, and see your own entries'],
+  ['what came back?', 'Open one of the Workbench’s questions as a chart'],
   ['organise', 'Run the organiser: tags, folders, links, hubs'],
   ['undo', 'Take back the last change'],
   ['lock', 'Close the record until you unlock'],
@@ -271,6 +273,17 @@ function Bar({ initial }: { initial: string }) {
         title: ran ? `Organise everything again: ${what}` : `Organise the record: ${what}`,
         meta: ran ? `Replaces the earlier runs’ output · ${by}` : by,
         run: () => organise({ task: one ?? 'all', scope: 'all' }),
+      });
+    }
+    // A request about the record's shape ("when do I write?") opens the question that charts it.
+    const asked = verb ? null : closestQuestion(q);
+    if (asked) {
+      out.push({
+        key: `question-${asked.id}`,
+        icon: ChartColumn,
+        title: `Open the question “${asked.title}”`,
+        meta: 'A chart of your record, in the Workbench',
+        run: () => setState({ view: 'workbench', workbenchTab: 'questions', question: asked.question, editor: null }),
       });
     }
     if (result && result.query === q.replace(/^(open)\s+/i, '')) {

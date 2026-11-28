@@ -344,6 +344,32 @@ test('offers sample data for a question the record cannot answer yet, under a ba
   await expect(chart).toBeHidden();
 });
 
+test('opens a question by its words from the command bar, and by its name from the Views page', async ({ page }) => {
+  const rail = await openRecord(page);
+  await page.keyboard.press('ControlOrMeta+k');
+  const bar = page.getByRole('dialog', { name: 'Command bar' });
+  await bar.getByRole('combobox').fill('which projects have I neglected?');
+  await bar.getByRole('option', { name: /Open the question “What have I left alone\?”/ }).click();
+  await expect(bar).toBeHidden();
+  const panel = page.getByRole('tabpanel', { name: 'Questions' });
+  await expect(panel.getByRole('heading', { name: 'What have I left alone?', level: 2 })).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Questions' }).getByRole('button', { name: 'What have I left alone?' })).toHaveAttribute('aria-current', 'true');
+
+  // A question about a topic is the search's: no question opens for it.
+  await page.keyboard.press('ControlOrMeta+k');
+  await bar.getByRole('combobox').fill('when did I first mention the shed?');
+  await expect(bar.getByRole('option').first()).toBeVisible();
+  await expect(bar.getByRole('option', { name: /Open the question/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(bar).toBeHidden();
+
+  // The Views page lists the questions by name, and each opens in the Workbench.
+  await rail.getByRole('button', { name: 'Views' }).click();
+  const views = page.getByRole('region', { name: 'Views', exact: true });
+  await views.getByRole('list', { name: 'Questions' }).getByRole('button', { name: 'What came back?' }).click();
+  await expect(panel.getByRole('heading', { name: 'What came back?', level: 2 })).toBeVisible();
+});
+
 test("waits for a yes before an agent's request changes anything, and shows its words as text", async ({ page }) => {
   const home = join(runFolder(), 'home');
   const now = new Date().toISOString();

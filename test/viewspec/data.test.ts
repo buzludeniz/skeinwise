@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type EntryRow, tableCounts } from '../../src/server/buckets.ts';
-import { BUILTINS, builtin, closestBuiltin } from '../../src/viewspec/builtins.ts';
+import { BUILTINS, builtin, closestBuiltin, closestQuestion, QUESTION_BUILTINS, questionBuiltin } from '../../src/viewspec/builtins.ts';
+import { QUESTION_KEYS } from '../../src/server/questions.ts';
 import { ALL_ENTRIES, keptRows, resolveSpec, viewCell, viewData } from '../../src/viewspec/data.ts';
 import { checkSpec, type ChartSpec, type ListSpec } from '../../src/viewspec/spec.ts';
 
@@ -57,6 +58,40 @@ describe('the built-in views', () => {
     expect(closestBuiltin({ show: 'chart', x: 'folder' }).id).toBe('folders-by-source');
     expect(closestBuiltin({ show: 'list', where: [{ prop: 'kind', is: 'note' }] }).id).toBe('notes');
     expect(closestBuiltin({ title: 'Sources over the year' }).id).toBe('sources-by-month');
+  });
+});
+
+describe('the questions as built-in views', () => {
+  it('names every question once, with a name of its own', () => {
+    expect(QUESTION_BUILTINS.map((q) => q.question).sort()).toEqual([...QUESTION_KEYS].sort());
+    const ids = [...BUILTINS.map((b) => b.id), ...QUESTION_BUILTINS.map((q) => q.id)];
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const q of QUESTION_BUILTINS) {
+      expect(q.id).toMatch(/^[a-z0-9-]{1,40}$/);
+      expect([...q.words, ...q.strong].every((w) => /^[a-z]+$/.test(w)), q.id).toBe(true);
+    }
+    expect(questionBuiltin('left-alone')?.question).toBe('alone');
+    expect(questionBuiltin('whose')?.id).toBe('who-did-the-talking');
+    expect(questionBuiltin('nope')).toBeUndefined();
+  });
+
+  it('is found by its own title and by the words people use', () => {
+    for (const q of QUESTION_BUILTINS) expect(closestQuestion(q.title)?.id, q.title).toBe(q.id);
+    expect(closestQuestion('what hours do I usually write?')?.question).toBe('when');
+    expect(closestQuestion('my writing streak')?.question).toBe('days');
+    expect(closestQuestion('which projects have I neglected')?.question).toBe('alone');
+    expect(closestQuestion('threads I came back to')?.question).toBe('back');
+    expect(closestQuestion('who talked more, me or the assistant?')?.question).toBe('whose');
+    expect(closestQuestion('how long do my threads last')?.question).toBe('lifespan');
+    expect(closestQuestion('trends by month')?.question).toBe('rose');
+  });
+
+  it("leaves a question about a topic to the search, and points at nothing on one stray word", () => {
+    expect(closestQuestion('when did I first mention sourdough?')).toBeNull();
+    expect(closestQuestion('what did I write about the garden?')).toBeNull();
+    expect(closestQuestion('how many entries')).toBeNull();
+    expect(closestQuestion('garden')).toBeNull();
+    expect(closestQuestion('')).toBeNull();
   });
 });
 

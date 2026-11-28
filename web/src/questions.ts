@@ -5,21 +5,27 @@
 
 import { niceMax, sparseLabels } from './chart.ts';
 import { COMEBACK_DAYS } from '../../src/server/questions.ts';
+import { QUESTION_BUILTINS } from '../../src/viewspec/builtins.ts';
 import { fmtDate, fmtMonth, fmtNum, plural, speakerName } from './format.ts';
 import type { AloneAnswer, ClockAnswer, ComebackAnswer, DaysAnswer, LifespanAnswer, Need, QuestionAnswer, QuestionKey, StreamAnswer, WhoseAnswer } from './types.ts';
 
-/** The questions the tab lists, in order. */
-export const QUESTION_ORDER: readonly QuestionKey[] = ['when', 'days', 'rose', 'back', 'lifespan', 'alone', 'whose'];
+/** The questions the tab lists, in order. Their names, titles and words are built-in views (src/viewspec/builtins.ts). */
+export const QUESTION_ORDER: readonly QuestionKey[] = QUESTION_BUILTINS.map((q) => q.question);
 
-export const QUESTIONS: Record<QuestionKey, { title: string; answers: string }> = {
-  when: { title: 'When do I write?', answers: 'The weekdays and hours your own entries land on, in your time zone.' },
-  days: { title: 'Which days was I here?', answers: 'Every day of the last year, shaded by how much came in.' },
-  rose: { title: 'What rose and fell?', answers: 'Month by month, how each source, project, folder or speaker grew or faded.' },
-  back: { title: 'What came back?', answers: 'Threads or projects that went quiet for a month or more, then picked up again.' },
-  lifespan: { title: 'How long do ideas live?', answers: 'How long each thread stayed alive, from its first entry to its last.' },
-  alone: { title: 'What have I left alone?', answers: 'Projects or folders, by how long they have gone without a new entry.' },
-  whose: { title: 'Who did the talking?', answers: 'Your own words against everyone else’s, month by month.' },
+const ANSWERS: Record<QuestionKey, string> = {
+  when: 'The weekdays and hours your own entries land on, in your time zone.',
+  days: 'Every day of the last year, shaded by how much came in.',
+  rose: 'Month by month, how each source, project, folder or speaker grew or faded.',
+  back: 'Threads or projects that went quiet for a month or more, then picked up again.',
+  lifespan: 'How long each thread stayed alive, from its first entry to its last.',
+  alone: 'Projects or folders, by how long they have gone without a new entry.',
+  whose: 'Your own words against everyone else’s, month by month.',
 };
+
+export const QUESTIONS = Object.fromEntries(QUESTION_BUILTINS.map((q) => [q.question, { title: q.title, answers: ANSWERS[q.question] }])) as Record<
+  QuestionKey,
+  { title: string; answers: string }
+>;
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
