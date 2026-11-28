@@ -9,6 +9,7 @@ import { PartCard } from '../brain/PartCard.tsx';
 import { indexOfPoint, KIND_NAMES, type Part, partAt } from '../brain/parts.ts';
 import { useBrainModel, useBrainScene } from '../brain/useBrain.ts';
 import '../brain/brain.css';
+import '../styles/t1.css';
 import { fmtDate, fmtNum, plural, speakerName } from '../format.ts';
 import { type ColourGrouping, GROUPING_LABELS } from '../groups.ts';
 import type { Layout } from '../layout.ts';

@@ -94,6 +94,13 @@ async function twoPictures(page: Page): Promise<[Buffer, Buffer]> {
   return [before, await canvas.screenshot({ mask })];
 }
 
+/** A picture of the page, kept in the test's output folder and attached to its report. */
+async function picture(page: Page, name: string): Promise<void> {
+  const path = test.info().outputPath(`${name}.png`);
+  await page.screenshot({ path });
+  await test.info().attach(name, { path, contentType: 'image/png' });
+}
+
 test('the Layout control offers Stream: the years under it, its box, a camera that holds still, and nothing left behind', async ({ page }) => {
   await quietAgents(page);
   const errors = await openBrain(page, 'brain', 'no-preference');
@@ -116,6 +123,7 @@ test('the Layout control offers Stream: the years under it, its box, a camera th
   await page.waitForTimeout(2500);
   const [before, after] = await twoPictures(page);
   expect(after.equals(before)).toBe(true);
+  await picture(page, 'stream');
   // The camera fits the labels too: each one sits inside the canvas, left to right.
   const canvas = (await page.locator('.brain-host canvas').boundingBox())!;
   const xs: number[] = [];
@@ -176,7 +184,12 @@ for (const [theme, name] of [
         const errors = await openBrain(page, 'stream', 'reduce', theme);
         await expect(yearLabels(page).first()).toBeAttached();
         await expect(readingBox(page)).toBeVisible();
+        // Four layouts and the box's button fit the width: on a phone the button keeps its name but shows its icon only.
+        const layoutBar = page.locator('.brain-layouts');
+        await expect(layoutBar.getByRole('radio', { name: 'Stream' })).toBeInViewport({ ratio: 1 });
+        await expect(layoutBar.getByRole('button', { name: 'How to read this' })).toBeInViewport({ ratio: 1 });
         await page.waitForLoadState('networkidle');
+        await picture(page, `stream-${theme}${compact ? '-compact' : ''}`);
         const { violations } = await new AxeBuilder({ page }).withTags(TAGS).exclude('.brain-host canvas').analyze();
         await test.info().attach('axe findings', { body: JSON.stringify(violations, null, 2), contentType: 'application/json' });
         const serious = violations
