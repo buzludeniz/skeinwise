@@ -22,6 +22,7 @@ import { fmtNum } from '../format.ts';
 import { setState, type Target, useApp } from '../store.ts';
 import { statusSentence } from '../work.ts';
 import { Logo, MOD } from './common.tsx';
+import { MiniBrain } from './MiniBrain.tsx';
 import { useWork, WorkDrawer } from './WorkDrawer.tsx';
 
 export const RAIL: { target: Target; label: string; icon: LucideIcon; hint: string }[] = [
@@ -106,6 +107,7 @@ export function Rail() {
             </button>
           );
         })}
+        <MiniBrain />
         <button type="button" class="rail-foot" onClick={() => go('stats')} title="Open Stats">
           Woven from <strong>{fmtNum(entries)}</strong> {entries === 1 ? 'entry' : 'entries'}
         </button>
