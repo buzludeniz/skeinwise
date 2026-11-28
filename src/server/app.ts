@@ -496,6 +496,8 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
       }
     }],
     ['POST', /^\/api\/requests\/(\d+)\/refuse$/, (req) => ({ refused: refuseRequest(home, waitingRequest(id(req.params[0])), new Date().toISOString()) })],
+    // Threads' folder map: each folder's size, first and last entry, and lifecycle (./folderMap.ts, loaded on first use).
+    ['GET', /^\/api\/folders\/map$/, async () => ({ folders: (await import('./folderMap.ts')).folderMap(entryRows(store.db), store.now()) })],
     ['POST', /^\/api\/folders\/merge$/, async (req) => {
       const { from, into } = await req.json();
       const ref = (v: unknown, what: string) => (typeof v === 'number' ? String(v) : text(v, what, 300));
