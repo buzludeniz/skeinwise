@@ -2905,6 +2905,24 @@ svg path.curve {
   flex-basis: 100%;
 }
 
+/* A question drawn from the made-up sample record: a dashed band says so above the chart. */
+.band-sample {
+  justify-content: space-between;
+  margin: 0;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+  color: var(--ink);
+}
+
+.band-sample p {
+  margin: 0;
+}
+
+/* The last chart, standing in while the next answer is counted. */
+.question-plot[aria-busy='true'] {
+  cursor: progress;
+}
+
 /* Stats. */
 
 .stats-body,

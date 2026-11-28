@@ -22,6 +22,7 @@ import type { AppLive } from './live.ts';
 import { appendDaily, createNote, NoteError, noteTitles, ownFile, saveEntry } from './notes.ts';
 import { paRoutes } from './pa.ts';
 import { answerQuestion, isQuestionKey, questionEntries, type QuestionKey } from './questions.ts';
+import { sampleRows } from './questionSample.ts';
 import {
   askQuestion,
   entryLines,
@@ -336,7 +337,9 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
     ['GET', /^\/api\/questions\/([a-z]+)$/, (req) => {
       const key = questionKey(req.params[0]);
       const p = req.url.searchParams;
-      return inZone(p.get('tz'), (zone) => answerQuestion(key, entryRows(store.db), { now: store.now(), zone, by: p.get('by') }));
+      // ?sample=1 answers from the made-up sample record, for the "Show with sample data" switch.
+      const rows = p.get('sample') === '1' ? sampleRows(store.now()) : entryRows(store.db);
+      return inZone(p.get('tz'), (zone) => answerQuestion(key, rows, { now: store.now(), zone, by: p.get('by') }));
     }],
     ['GET', /^\/api\/questions\/([a-z]+)\/entries$/, (req) => {
       const key = questionKey(req.params[0]);

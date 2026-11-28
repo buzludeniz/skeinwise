@@ -167,6 +167,19 @@ const WIDE: Screen[] = [
       await scan('questions, alone');
     },
   },
+  {
+    name: 'workbench, questions, sample',
+    run: async (page, scan) => {
+      await tooLittle(page, 'when');
+      await open(page, 'workbench');
+      const questions = page.getByRole('tabpanel', { name: 'Questions' });
+      await expect(questions.getByText('Too little to answer yet')).toBeVisible();
+      await scan('questions, too little');
+      await questions.getByRole('switch', { name: 'Show with sample data' }).click();
+      await expect(questions.getByRole('group', { name: 'Your own entries by weekday and hour' })).toBeVisible();
+      await scan('questions, sample');
+    },
+  },
   simple('table builder', 'table', heading('Workbench')),
   simple('activity', 'activity', heading('Workbench')),
   VIEWS,
@@ -261,6 +274,16 @@ const COMPACT: Screen[] = [
   simple('settings', 'settings', (page) => page.getByRole('dialog', { name: 'Settings' })),
   COMMAND_BAR,
 ];
+
+/** Tells this page the record has too little to answer question `key`, while its sample answers as usual. */
+async function tooLittle(page: Page, key: string): Promise<void> {
+  await page.route(new RegExp(`/api/questions/${key}(\\?|$)`), async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    if (new URL(route.request().url()).searchParams.get('sample') !== '1') body.need.have = 0;
+    await route.fulfill({ response: res, json: body });
+  });
+}
 
 /** Serves this page the record's settings with another theme. */
 async function showTheme(page: Page, key: string): Promise<void> {

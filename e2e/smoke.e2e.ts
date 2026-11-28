@@ -278,6 +278,72 @@ test('draws bands by any key, comeback arcs, lifelines and quiet bars, each walk
   await expect(entries.getByRole('listitem').first()).toBeVisible();
 });
 
+test('glides a chart into the next answer, and lands it at once when the system asks for less motion', async ({ page }) => {
+  const rail = await openRecord(page);
+  await rail.getByRole('button', { name: 'Workbench' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Questions' });
+  await panel.getByRole('list', { name: 'Questions' }).getByRole('button', { name: 'What rose and fell?' }).click();
+  await expect(panel.getByRole('group', { name: 'Entries each month, by source' })).toBeVisible();
+  const bands = panel.getByRole('radiogroup', { name: 'Bands by' });
+
+  /** How many times the chart's bars change height in the 800 ms after the bands switch to `by`. */
+  const steps = async (by: string) => {
+    await page.evaluate(() => {
+      const w = window as unknown as { steps: number; watch: MutationObserver };
+      w.steps = 0;
+      w.watch = new MutationObserver((list) => {
+        for (const m of list) if (m.target.nodeName === 'rect' && m.attributeName === 'height') w.steps += 1;
+      });
+      w.watch.observe(document.querySelector('.question-plot')!, { attributes: true, subtree: true });
+    });
+    await bands.getByRole('radio', { name: by }).click();
+    await expect(panel.getByRole('group', { name: `Entries each month, by ${by.toLowerCase()}` })).toBeVisible();
+    await page.waitForTimeout(800);
+    return page.evaluate(() => {
+      const w = window as unknown as { steps: number; watch: MutationObserver };
+      w.watch.disconnect();
+      return w.steps;
+    });
+  };
+  expect(await steps('Speaker')).toBeGreaterThan(20);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await steps('Source')).toBe(0);
+});
+
+test('offers sample data for a question the record cannot answer yet, under a band that says so', async ({ page }) => {
+  // The demo record answers every question, so this page is told it has too little for the clock.
+  await page.route(/\/api\/questions\/when(\?|$)/, async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    if (new URL(route.request().url()).searchParams.get('sample') !== '1') body.need.have = 3;
+    await route.fulfill({ response: res, json: body });
+  });
+  const rail = await openRecord(page);
+  await rail.getByRole('button', { name: 'Workbench' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Questions' });
+  await expect(panel.getByText('Too little to answer yet')).toBeVisible();
+  await expect(panel.getByText('This needs 14 days with your entries; the record has 3 so far.')).toBeVisible();
+  await panel.getByRole('switch', { name: 'Show with sample data' }).click();
+
+  const band = panel.getByRole('note');
+  await expect(band).toContainText('Sample data, not your record.');
+  const chart = panel.getByRole('group', { name: 'Your own entries by weekday and hour' });
+  await expect(chart).toBeVisible();
+  await expect(panel.locator('.question-answer')).toHaveText('');
+  // The sample's marks can be walked and read, but there are no entries behind them to list.
+  const stop = chart.locator('rect[tabindex="0"]');
+  await expect(stop).toHaveAttribute('role', 'img');
+  await stop.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(panel.getByRole('region', { name: /^Entries: / })).toHaveCount(0);
+
+  await band.getByRole('switch', { name: 'Show with sample data' }).click();
+  await expect(panel.getByText('Too little to answer yet')).toBeVisible();
+  await expect(band).toBeHidden();
+  await expect(chart).toBeHidden();
+});
+
 test("waits for a yes before an agent's request changes anything, and shows its words as text", async ({ page }) => {
   const home = join(runFolder(), 'home');
   const now = new Date().toISOString();

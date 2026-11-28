@@ -451,6 +451,15 @@ describe('the questions (src/server/questions.ts)', () => {
     expect((await api('questions/rose?by=folder')).body.by).toBe('folder');
   });
 
+  it('answers from the made-up sample record when asked, with enough for every question', async () => {
+    for (const key of ['when', 'days', 'rose', 'back', 'lifespan', 'alone', 'whose']) {
+      const r = await api(`questions/${key}?tz=UTC&sample=1`);
+      expect(r.status).toBe(200);
+      expect(r.body.need.have).toBeGreaterThanOrEqual(r.body.need.want);
+    }
+    expect((await api('questions/alone?sample=1')).body.groups[0].name).toBe('Bike repairs');
+  });
+
   it('refuses an unknown question or time zone', async () => {
     expect((await api('questions/nope')).status).toBe(404);
     expect((await api('questions/when?tz=Mars/Olympus')).status).toBe(400);

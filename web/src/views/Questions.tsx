@@ -1,7 +1,9 @@
 // The Workbench's Questions tab: plain questions about the record. The chosen one shows what it answers, a one-line
 // answer and a chart; a click on a mark, or Enter on it, lists the entries behind it. Two questions can be counted
-// another way (rises and falls by source, project, folder or speaker; comebacks of threads or projects). The words and
-// shapes live in ../questions.ts; the server counts (src/server/questions.ts).
+// another way (rises and falls by source, project, folder or speaker; comebacks of threads or projects). The chart
+// stays up while the next answer is counted, then glides into it (../ui/glide.ts). A question the record can't answer
+// yet can be shown with a made-up sample record instead, under a band that says so. The words and shapes live in
+// ../questions.ts; the server counts (src/server/questions.ts, src/server/questionSample.ts).
 
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { message } from '../actions.ts';
@@ -9,7 +11,8 @@ import { api, qs } from '../api.ts';
 import { answerLine, enough, figureFor, firstMark, lastMark, needLine, QUESTION_ORDER, QUESTIONS, stepMark, type Box, type Direction, type Figure } from '../questions.ts';
 import { getState, setState, useApp } from '../store.ts';
 import type { QuestionAnswer, StreamBy } from '../types.ts';
-import { Empty, Segmented } from '../ui/common.tsx';
+import { Empty, Segmented, Switch } from '../ui/common.tsx';
+import { useGlide, type Glided } from '../ui/glide.ts';
 import { chartHeat, useSeriesColors } from '../ui/seriesColors.ts';
 import { useWidth } from '../ui/useWidth.ts';
 import { CellEntries } from './CellEntries.tsx';
@@ -41,6 +44,8 @@ export function Questions() {
   const tz = useMemo(pageZone, []);
   const by = key === 'rose' ? choice.rose : key === 'back' ? choice.back : undefined;
   const [answer, setAnswer] = useState<QuestionAnswer | null>(null);
+  const [sample, setSample] = useState(false);
+  const [sampleAnswer, setSampleAnswer] = useState<QuestionAnswer | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Box | null>(null);
   const headId = useId();
@@ -58,8 +63,27 @@ export function Questions() {
     };
   }, [key, by, revision]);
 
-  const current = answer?.key === key && (by === undefined || ('by' in answer && answer.by === by)) ? answer : null;
+  const fits = (a: QuestionAnswer | null): a is QuestionAnswer => a !== null && a.key === key && (by === undefined || ('by' in a && a.by === by));
+  const current = fits(answer) ? answer : null;
   const ready = current !== null && enough(current.need);
+  const short = current !== null && !ready;
+
+  useEffect(() => {
+    if (!sample || !short) return;
+    let live = true;
+    api.get<QuestionAnswer>(`questions/${key}${qs({ tz, by, sample: 1 })}`).then(
+      (a) => live && setSampleAnswer(a),
+      (e: unknown) => live && setError(message(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [sample, short, key, by]);
+
+  const shownSample = sample && short && fits(sampleAnswer) ? sampleAnswer : null;
+  // While the next answer is counted, the last one that drew a chart stays up, so the chart can glide into the next.
+  const kept = current === null && answer !== null && enough(answer.need) ? answer : null;
+  const chart = ready ? current : (shownSample ?? kept);
   return (
     <div class="questions">
       <ul class="item-list question-list" aria-label="Questions">
@@ -85,14 +109,25 @@ export function Questions() {
         {key === 'back' && (
           <Segmented label="Comebacks of" options={BACK_BY} value={choice.back} onChange={(v) => setState({ questionBy: { ...getState().questionBy, back: v } })} />
         )}
+        {shownSample && current && (
+          <div class="band band-sample" role="note">
+            <p>
+              <strong>Sample data, not your record.</strong> {needLine(current.need)}
+            </p>
+            <Switch label="Show with sample data" checked={sample} onChange={setSample} />
+          </div>
+        )}
         {error ? (
           <Empty title="Couldn't answer this">{error}</Empty>
-        ) : !current ? (
-          <p class="soft pad">Counting…</p>
-        ) : !ready ? (
-          <Empty title="Too little to answer yet">{needLine(current.need)}</Empty>
+        ) : chart ? (
+          <QuestionChart answer={chart} busy={chart === kept} onMark={chart === shownSample ? null : setOpen} />
+        ) : short ? (
+          <Empty title="Too little to answer yet">
+            <p>{needLine(current.need)}</p>
+            <Switch label="Show with sample data" checked={sample} onChange={setSample} />
+          </Empty>
         ) : (
-          <QuestionChart answer={current} onMark={setOpen} />
+          <p class="soft pad">Counting…</p>
         )}
         {open?.mark && (
           <CellEntries path={`questions/${key}/entries`} q={{ mark: open.mark, ...(tz ? { tz } : {}), ...(by ? { by } : {}) }} label={open.name} onClose={() => setOpen(null)} />
@@ -102,16 +137,20 @@ export function Questions() {
   );
 }
 
-function QuestionChart({ answer, onMark }: { answer: QuestionAnswer; onMark: (b: Box) => void }) {
+/**
+ * The answer's chart. `busy` while it stands in for the next answer, and then nothing in it can be clicked. With no
+ * `onMark` (the sample), its marks can be walked and read but list nothing.
+ */
+function QuestionChart({ answer, busy, onMark }: { answer: QuestionAnswer; busy: boolean; onMark: ((b: Box) => void) | null }) {
   const box = useRef<HTMLDivElement>(null);
   const width = useWidth(box);
   const figure = useMemo(() => figureFor(answer, width), [answer, width]);
   const colors = useSeriesColors(Math.max(2, figure.legend.length));
   const drawn = figure.boxes.some((b) => b.mark !== null);
   return (
-    <div class="plot question-plot" ref={box}>
+    <div class="plot question-plot" ref={box} aria-busy={busy ? 'true' : undefined} inert={busy}>
       {drawn ? (
-        <FigureSvg figure={figure} width={width} colors={colors} onMark={onMark} />
+        <FigureSvg figure={figure} cause={answer} width={width} colors={colors} onMark={onMark} />
       ) : (
         <Empty title="Nothing to draw yet" />
       )}
@@ -154,15 +193,17 @@ function paint(b: Box, colors: string[]): string {
 const ARROWS: Record<string, Direction> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
 
 /** A comeback's arc: half an ellipse standing on the bottom corners of its box. */
-const arcPath = (b: Box) => `M${b.x.toFixed(1)} ${(b.y + b.h).toFixed(1)} A${(b.w / 2).toFixed(1)} ${b.h.toFixed(1)} 0 0 1 ${(b.x + b.w).toFixed(1)} ${(b.y + b.h).toFixed(1)}`;
+const arcPath = (b: Glided) => `M${b.x.toFixed(1)} ${(b.y + b.h).toFixed(1)} A${(b.w / 2).toFixed(1)} ${b.h.toFixed(1)} 0 0 1 ${(b.x + b.w).toFixed(1)} ${(b.y + b.h).toFixed(1)}`;
 
 /**
  * The figure as SVG. Boxes with entries behind them are buttons with one Tab stop between them: the arrows move to the
  * nearest one that way (or, in a list, the one before or after), Home and End to the first and last, and Enter or
- * Space lists its entries.
+ * Space lists its entries. Without `onMark` they are pictures the same keys walk. A new `cause` glides the boxes from
+ * where they were; the arrows go by where they are headed.
  */
-function FigureSvg({ figure, width, colors, onMark }: { figure: Figure; width: number; colors: string[]; onMark: (b: Box) => void }) {
+function FigureSvg({ figure, cause, width, colors, onMark }: { figure: Figure; cause: unknown; width: number; colors: string[]; onMark: ((b: Box) => void) | null }) {
   const { boxes } = figure;
+  const glide = useGlide(boxes, cause);
   const [focus, setFocus] = useState<string | null>(null);
   const marks = useRef(new Map<string, SVGElement>());
   const at = boxes.findIndex((b) => b.key === focus && b.mark !== null);
@@ -179,7 +220,7 @@ function FigureSvg({ figure, width, colors, onMark }: { figure: Figure; width: n
     if (dir) to = stepMark(figure, i, dir);
     else if (e.key === 'Home') to = firstMark(boxes);
     else if (e.key === 'End') to = lastMark(boxes);
-    else if (e.key === 'Enter' || e.key === ' ') {
+    else if (onMark && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       onMark(boxes[i]!);
       return;
@@ -199,30 +240,38 @@ function FigureSvg({ figure, width, colors, onMark }: { figure: Figure; width: n
           <path key={p.key} class="curve" d={p.d} stroke={colors[p.series] ?? 'var(--accent)'} aria-hidden="true" />
         ),
       )}
+      {glide.gone.map((b) =>
+        b.arc ? (
+          <path key={`gone ${b.key}`} class="arc" d={arcPath(b)} stroke={paint(b, colors)} opacity={b.fade} aria-hidden="true" />
+        ) : (
+          <rect key={`gone ${b.key}`} class="cell" x={b.x} y={b.y} width={b.w} height={b.h} rx={Math.min(3, b.w / 4)} fill={paint(b, colors)} opacity={b.fade} aria-hidden="true" />
+        ),
+      )}
       {boxes.map((b, i) => {
+        const g: Glided = glide.boxes[i] ?? b;
         if (b.mark === null)
-          return <rect key={b.key} class="cell" x={b.x} y={b.y} width={b.w} height={b.h} rx={Math.min(3, b.w / 4)} fill={paint(b, colors)} aria-hidden="true" />;
+          return <rect key={b.key} class="cell" x={g.x} y={g.y} width={g.w} height={g.h} rx={Math.min(3, g.w / 4)} fill={paint(b, colors)} opacity={g.fade} aria-hidden="true" />;
         const mark = {
           ref: (el: SVGElement | null) => {
             if (el) marks.current.set(b.key, el);
             else marks.current.delete(b.key);
           },
-          role: 'button' as const,
+          role: onMark ? ('button' as const) : ('img' as const),
           tabIndex: i === active ? 0 : -1,
           'aria-label': b.label,
           onClick: () => {
             setFocus(b.key);
-            onMark(b);
+            onMark?.(b);
           },
           onKeyDown: (e: KeyboardEvent) => onKey(i, e),
           onFocus: () => setFocus(b.key),
         };
         return b.arc ? (
-          <path key={b.key} {...mark} class="mark arc" d={arcPath(b)} stroke={paint(b, colors)}>
+          <path key={b.key} {...mark} class="mark arc" d={arcPath(g)} stroke={paint(b, colors)} opacity={g.fade}>
             <title>{b.label}</title>
           </path>
         ) : (
-          <rect key={b.key} {...mark} class="mark" x={b.x} y={b.y} width={b.w} height={b.h} rx={Math.min(3, b.w / 4)} fill={paint(b, colors)}>
+          <rect key={b.key} {...mark} class="mark" x={g.x} y={g.y} width={g.w} height={g.h} rx={Math.min(3, g.w / 4)} fill={paint(b, colors)} opacity={g.fade}>
             <title>{b.label}</title>
           </rect>
         );
