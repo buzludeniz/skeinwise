@@ -1,0 +1,120 @@
+// The empty record's first step: on an empty brain the brain's own empty state shows the step the next-step card would
+// (nextStep.ts's ADD_STEP), its button opens Add, the card itself stays away so the canvas says it once, and axe finds
+// nothing serious or critical over the empty state in a dark theme and a light one.
+//
+// The record is emptied in the page's own requests only: GET /api/brain is answered with an empty brain, packed as the
+// server packs one (packBrain), so nothing changes on the server, which smoke.e2e.ts may be using beside this file.
+
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
+import { expect as baseExpect, type Locator, type Page, test } from '@playwright/test';
+import { type BrainData, packBrain } from '../src/server/queries.ts';
+import { ADD_STEP } from '../web/src/nextStep.ts';
+import { quietAgents } from './agents.ts';
+import { runFolder } from './run.ts';
+
+// The first load reads the whole record, which takes longer than five seconds on a busy machine.
+const expect = baseExpect.configure({ timeout: 30_000 });
+
+const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').trim();
+
+/** What brainData (src/server/queries.ts) builds from a record with no entries. */
+const EMPTY: BrainData = {
+  kinds: ['message', 'note', 'file'],
+  speakers: [],
+  sources: [],
+  folders: [],
+  projects: [],
+  threads: {},
+  points: [],
+  total: 0,
+  counts: { speaker: [], source: [], folder: [], project: [], noProject: 0, month: Array.from({ length: 12 }, () => 0) },
+  links: [],
+  hubs: [],
+  organiser: false,
+};
+
+/**
+ * Opens an empty record past the first run, in `theme` if given. The page is told the first run is done rather than
+ * skipping it, so nothing is saved on the server, whose smoke test expects the first run. No agent speaks, and the
+ * page's stream ends as it opens, so a wait for an idle network can end.
+ */
+async function openEmptyRecord(page: Page, theme?: string): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await quietAgents(page);
+  await page.route('**/api/settings', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const res = await route.fetch();
+    const body = (await res.json()) as { firstRunDone?: boolean; appearance?: { theme: string } };
+    body.firstRunDone = true;
+    if (theme && body.appearance) body.appearance.theme = theme;
+    await route.fulfill({ response: res, json: body });
+  });
+  const wire = JSON.stringify(packBrain(EMPTY));
+  await page.route(
+    (url) => url.pathname === '/api/brain',
+    (route) => route.fulfill({ status: 200, contentType: 'application/json', body: wire }),
+  );
+  await page.goto(`/#token=${token()}`);
+  await expect(page.getByRole('navigation', { name: 'Views' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'First run' })).toHaveCount(0);
+  return errors;
+}
+
+/** The brain's empty state, once the empty record is in. */
+async function emptyState(page: Page): Promise<Locator> {
+  const state = page.locator('.brain-view .brain-fallback').filter({ hasText: 'Nothing woven yet' });
+  await expect(state).toBeVisible();
+  return state;
+}
+
+const addButton = (state: Locator) => state.getByRole('button', { name: 'Add your first files', exact: true });
+const card = (page: Page) => page.getByRole('complementary', { name: 'Next step' });
+
+test('the empty brain shows the first step, its button opens Add, and no card says it again', async ({ page }) => {
+  const errors = await openEmptyRecord(page);
+  const state = await emptyState(page);
+
+  await expect(state).toContainText(ADD_STEP.sentence);
+  await expect(addButton(state)).toBeVisible();
+  // The record is in (the empty state is drawn from it, and the organiser's answer came with it), so the card has
+  // decided: it isn't drawn, under any step.
+  await expect(card(page)).toHaveCount(0);
+  await expect(page.locator('.s6-next')).toHaveCount(0);
+
+  await addButton(state).click();
+  await expect(page.getByRole('complementary', { name: 'Add' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("the first step's button opens Add from the keyboard", async ({ page }) => {
+  const errors = await openEmptyRecord(page);
+  const state = await emptyState(page);
+  const button = addButton(state);
+
+  await button.focus();
+  await expect(button).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('complementary', { name: 'Add' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+// axe over the empty state, in a dark theme and a light one, at the gate axe.e2e.ts uses: no serious or critical
+// violation of WCAG 2.0 and 2.1 at A and AA.
+for (const theme of ['dusk', 'paper']) {
+  test(`axe finds nothing serious over the empty state, ${theme}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const errors = await openEmptyRecord(page, theme);
+    const state = await emptyState(page);
+    await expect(addButton(state)).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).include('.brain-fallback').analyze();
+    const failing = violations
+      .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+      .map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`);
+    expect(failing).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}
