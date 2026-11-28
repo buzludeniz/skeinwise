@@ -12,6 +12,7 @@ import '../brain/brain.css';
 import { fmtDate, fmtNum, plural, speakerName } from '../format.ts';
 import { type ColourGrouping, GROUPING_LABELS } from '../groups.ts';
 import type { Layout } from '../layout.ts';
+import { ADD_STEP } from '../nextStep.ts';
 import { LINE_MAKERS_LINE } from '../provenance.ts';
 import { setState, useApp } from '../store.ts';
 import type { Hit } from '../types.ts';
@@ -138,11 +139,12 @@ export function BrainView() {
         )
       )}
       {empty && (
+        // The next-step card's first step, shown here in its place, with its words (ADD_STEP in nextStep.ts).
         <div class="brain-fallback">
           <Empty title="Nothing woven yet">
-            <p>Add an export, a note folder or your agent history, and the brain fills in point by point.</p>
+            <p>{ADD_STEP.sentence}</p>
             <Button icon={Plus} kind="primary" onClick={() => go('add')}>
-              Add files or a source
+              {ADD_STEP.action}
             </Button>
           </Empty>
         </div>

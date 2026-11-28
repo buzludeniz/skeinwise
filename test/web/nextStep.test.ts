@@ -1,13 +1,29 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { hasOrganised, nextStep, shows, type StepState } from '../../web/src/nextStep.ts';
+import { ADD_STEP, hasOrganised, nextStep, shows, type StepState } from '../../web/src/nextStep.ts';
 
 const ORGANISED = [{ task: 'tag' }, { task: 'hub' }] as const;
 const base: StepState = { entries: 612, runs: ORGANISED, review: [], going: false };
 
 describe('nextStep', () => {
-  it('asks for files when the record is empty', () => {
+  it('asks for files when the record is empty, with the one shared add step', () => {
     const step = nextStep({ ...base, entries: 0, runs: [] });
+    expect(step).toBe(ADD_STEP);
     expect(step).toMatchObject({ kind: 'add', key: 'add', action: 'Add your first files', busy: false });
+    expect(step!.sentence).toBe('Your record is empty: bring in a chat export, a note folder or your agent history.');
+    // Shared by the card and the brain's empty state, so neither can change it for the other.
+    expect(Object.isFrozen(ADD_STEP)).toBe(true);
+  });
+
+  it("gives the brain's empty state its sentence and its button's words", () => {
+    // The unit tests can't render a .tsx, so this reads the empty state's source; e2e/s8.e2e.ts checks the drawn page.
+    const view = readFileSync(join(import.meta.dirname, '..', '..', 'web', 'src', 'views', 'BrainView.tsx'), 'utf8');
+    const start = view.indexOf('<Empty title="Nothing woven yet">');
+    expect(start).toBeGreaterThan(0);
+    const state = view.slice(start, view.indexOf('</Empty>', start));
+    expect(state).toContain('<p>{ADD_STEP.sentence}</p>');
+    expect(state).toMatch(/<Button icon=\{Plus\} kind="primary" onClick=\{\(\) => go\('add'\)\}>\s*\{ADD_STEP\.action\}\s*<\/Button>/);
   });
 
   it('asks for a first organiser run when no organising run is in the record', () => {

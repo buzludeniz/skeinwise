@@ -1,8 +1,9 @@
 // The next-step card on the brain's canvas, top right under the brain's own controls: one sentence and one button for
 // the one thing worth doing next (nextStep.ts), and a close button that keeps the card away until the step changes, for
-// this tab's session only (sessionStorage, not the settings). It draws nothing while the brain is empty, whose own empty
-// state already offers Add, and nothing in the strip: only BrainView mounts it, and BrainView always draws the full
-// brain (the Timeline's strip never mounts BrainView).
+// this tab's session only (sessionStorage, not the settings). It draws nothing while the brain is empty: the brain's
+// own empty state shows the first step itself, with the same sentence and button words (ADD_STEP in nextStep.ts), so
+// the canvas doesn't say it twice. And nothing in the strip: only BrainView mounts it, and BrainView always draws the
+// full brain (the Timeline's strip never mounts BrainView).
 
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ListChecks, type LucideIcon, Plus, Sparkles, X } from 'lucide-preact';
