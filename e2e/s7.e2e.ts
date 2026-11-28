@@ -99,6 +99,10 @@ test('the sketch shows on Threads and not on the Brain, and a click opens the Br
   // Other views carry it too.
   await railTo(page, 'Stats');
   await expect(page.getByRole('heading', { name: 'Stats', level: 1 })).toBeVisible();
+  // railTo unfolded More, whose items can leave the sketch too little room in this window, so it steps out
+  // (s10.e2e.ts). Folded, More still shows Stats, the open view, and the sketch has its room back.
+  await rail.getByRole('button', { name: 'More' }).click();
+  await expect(rail.getByRole('button', { name: /^Stats(\s|$)/ })).toBeVisible();
   await expect(mini(rail)).toBeVisible();
 
   await mini(rail).click();
