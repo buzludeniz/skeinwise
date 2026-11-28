@@ -546,7 +546,7 @@ export function answerQuestion(key: QuestionKey, rows: readonly ThreadRow[], opt
     case 'days':
       return daysAnswer(rows, clock, now);
     case 'rose':
-      return streamAnswer(rows, clock, now, (STREAM_BY as readonly string[]).includes(by ?? '') ? (by as StreamBy) : 'source');
+      return streamAnswer(rows, clock, now, streamBy(by));
     case 'back':
       return comebackAnswer(rows, clock, by === 'project' ? 'project' : 'thread');
     case 'lifespan':
@@ -556,4 +556,84 @@ export function answerQuestion(key: QuestionKey, rows: readonly ThreadRow[], opt
     case 'whose':
       return whoseAnswer(rows, clock, now);
   }
+}
+
+// The entries behind one mark, so a click on a chart can list them and light them in the brain.
+
+function streamBy(by: string | null | undefined): StreamBy {
+  return (STREAM_BY as readonly string[]).includes(by ?? '') ? (by as StreamBy) : 'source';
+}
+
+/** A two-part mark, `left|right`, split at the first bar. */
+function pair(mark: string): [string, string] | null {
+  const at = mark.indexOf('|');
+  return at > 0 ? [mark.slice(0, at), mark.slice(at + 1)] : null;
+}
+
+const MONTH = /^\d{4}-\d{2}$/;
+
+/** Which rows a mark covers, or null for a mark the question doesn't draw. It counts exactly as the answer does. */
+function markTest(key: QuestionKey, mark: string, rows: readonly ThreadRow[], clock: LocalClock, options: QuestionOptions): ((row: ThreadRow, t: number) => boolean) | null {
+  const monthOf = (t: number) => clock.day(t).slice(0, 7);
+  switch (key) {
+    case 'when': {
+      const m = /^d([0-6])h(\d{1,2})$/.exec(mark);
+      if (!m || Number(m[2]) > 23) return null;
+      const day = Number(m[1]);
+      const hour = Number(m[2]);
+      return (row, t) => {
+        if (row.speaker !== 'you') return false;
+        const d = clock.local(t);
+        return (d.getUTCDay() + 6) % 7 === day && d.getUTCHours() === hour;
+      };
+    }
+    case 'days':
+      return /^\d{4}-\d{2}-\d{2}$/.test(mark) ? (_row, t) => clock.day(t) === mark : null;
+    case 'rose': {
+      const p = pair(mark);
+      if (!p || !MONTH.test(p[0])) return null;
+      const [month, band] = p;
+      const by = streamBy(options.by);
+      const keys = new Set(streamAnswer(rows, clock, options.now, by).series.map((s) => s.key));
+      if (!keys.has(band)) return null;
+      return (row, t) => {
+        if (monthOf(t) !== month) return false;
+        const v = streamValue(row, by);
+        return keys.has(v) ? v === band : band === OTHER_KEY;
+      };
+    }
+    case 'back':
+      if (options.by === 'project') return (row) => row.project === mark;
+      return /^\d+$/.test(mark) ? (row) => row.threadId === Number(mark) : null;
+    case 'lifespan':
+      return /^\d+$/.test(mark) ? (row) => row.threadId === Number(mark) : null;
+    case 'alone': {
+      const by = rows.some((r) => r.project !== null) ? 'project' : 'folder';
+      return (row) => (by === 'project' ? row.project : row.folder) === mark;
+    }
+    case 'whose': {
+      const p = pair(mark);
+      if (!p || !MONTH.test(p[0]) || (p[1] !== 'you' && p[1] !== 'others')) return null;
+      const [month, who] = p;
+      return (row, t) => monthOf(t) === month && (row.speaker === 'you') === (who === 'you');
+    }
+  }
+}
+
+/**
+ * The entries behind one mark of a question's chart, newest first, or null for a mark the question doesn't draw.
+ *
+ * Marks, with days and months local to the zone: when `d<weekday>h<hour>` (Monday = 0; the person's own entries); days
+ * `YYYY-MM-DD`; rose `YYYY-MM|<band>` (the band as the answer names it, Other included); back a thread id, or a
+ * project's name with by=project; lifespan a thread id; alone a project's name, or a folder's when no entry has a
+ * project; whose `YYYY-MM|you` or `YYYY-MM|others`. Throws a RangeError for a time zone the runtime doesn't know.
+ */
+export function questionEntries(key: QuestionKey, mark: string, rows: readonly ThreadRow[], options: QuestionOptions): ThreadRow[] | null {
+  const clock = new LocalClock(options.zone || serverZone());
+  const test = markTest(key, mark, rows, clock, options);
+  if (!test) return null;
+  return timed(rows)
+    .filter(({ row, t }) => test(row, t))
+    .map(({ row }) => row)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

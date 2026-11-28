@@ -162,6 +162,10 @@ export const PALETTES: Palette[] = [
  * stay in the ink colour, which keeps AA on the fullest fill in every theme (test/web/themes.test.ts). */
 export const HEAT_FILL = [0.12, 0.4] as const;
 
+/** The question charts' shading (Workbench, Questions), the same way: no numbers sit on those cells, so the fullest is
+ * the accent itself and the faintest still stands apart from an empty cell. */
+export const CHART_HEAT = [0.22, 1] as const;
+
 export function theme(key: string): Theme {
   return THEMES.find((t) => t.key === key) ?? THEMES[0]!;
 }

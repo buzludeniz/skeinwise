@@ -21,7 +21,7 @@ import { findAgents, findSources, preview } from './found.ts';
 import type { AppLive } from './live.ts';
 import { appendDaily, createNote, NoteError, noteTitles, ownFile, saveEntry } from './notes.ts';
 import { paRoutes } from './pa.ts';
-import { answerQuestion, isQuestionKey } from './questions.ts';
+import { answerQuestion, isQuestionKey, questionEntries, type QuestionKey } from './questions.ts';
 import {
   askQuestion,
   entryLines,
@@ -124,6 +124,23 @@ function text(value: unknown, what: string, max = 100_000): string {
   if (typeof value !== 'string') throw new HttpError(400, `${what} must be text`);
   if (value.length > max) throw new HttpError(413, `${what} is too long`);
   return value;
+}
+
+function questionKey(value: string | undefined): QuestionKey {
+  if (!isQuestionKey(value)) throw new HttpError(404, 'No such question');
+  return value;
+}
+
+/** Runs `f` with the page's time zone, checked: a name like Europe/Berlin, and one the runtime knows. */
+function inZone<T>(tz: string | null, f: (zone: string | undefined) => T): T {
+  const zone = tz ?? undefined;
+  if (zone !== undefined && !/^[A-Za-z0-9_+\-/]{1,64}$/.test(zone)) throw new HttpError(400, 'tz is a time zone name, such as Europe/Berlin');
+  try {
+    return f(zone);
+  } catch (error) {
+    if (error instanceof RangeError) throw new HttpError(400, `Unknown time zone: ${zone}`);
+    throw error;
+  }
 }
 
 function prop(value: string | null, fallback: TableProp): TableProp {
@@ -317,17 +334,17 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
       return tides(entryRows(store.db), by === 'speaker' || by === 'folder' ? by : 'source');
     }],
     ['GET', /^\/api\/questions\/([a-z]+)$/, (req) => {
-      const key = req.params[0];
-      if (!isQuestionKey(key)) throw new HttpError(404, 'No such question');
+      const key = questionKey(req.params[0]);
       const p = req.url.searchParams;
-      const zone = p.get('tz') ?? undefined;
-      if (zone !== undefined && !/^[A-Za-z0-9_+\-/]{1,64}$/.test(zone)) throw new HttpError(400, 'tz is a time zone name, such as Europe/Berlin');
-      try {
-        return answerQuestion(key, entryRows(store.db), { now: store.now(), zone, by: p.get('by') });
-      } catch (error) {
-        if (error instanceof RangeError) throw new HttpError(400, `Unknown time zone: ${zone}`);
-        throw error;
-      }
+      return inZone(p.get('tz'), (zone) => answerQuestion(key, entryRows(store.db), { now: store.now(), zone, by: p.get('by') }));
+    }],
+    ['GET', /^\/api\/questions\/([a-z]+)\/entries$/, (req) => {
+      const key = questionKey(req.params[0]);
+      const p = req.url.searchParams;
+      const mark = text(p.get('mark'), 'mark', 300);
+      const rows = inZone(p.get('tz'), (zone) => questionEntries(key, mark, entryRows(store.db), { now: store.now(), zone, by: p.get('by') }));
+      if (!rows) throw new HttpError(400, `This question draws no mark ${JSON.stringify(mark)}`);
+      return { total: rows.length, entries: rows.slice(0, 200) };
     }],
     ['GET', /^\/api\/you$/, () => aboutYou(store)],
 

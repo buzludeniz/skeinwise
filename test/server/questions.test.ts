@@ -12,6 +12,7 @@ import {
   NO_PROJECT,
   OTHER_KEY,
   QUESTION_KEYS,
+  questionEntries,
   streamAnswer,
   whoseAnswer,
 } from '../../src/server/questions.ts';
@@ -231,5 +232,78 @@ describe('the questions', () => {
     for (const key of QUESTION_KEYS) expect(answerQuestion(key, rows, { now: '2026-11-28T12:00:00Z', zone: 'UTC' }).key).toBe(key);
     expect(answerQuestion('rose', rows, { now: '2026-11-28T12:00:00Z', zone: 'UTC', by: 'title' })).toMatchObject({ by: 'source' });
     expect(answerQuestion('back', rows, { now: '2026-11-28T12:00:00Z', zone: 'UTC', by: 'project' })).toMatchObject({ by: 'project' });
+  });
+});
+
+describe('questionEntries', () => {
+  const now = '2026-11-28T12:00:00Z';
+  const ids = (rows: readonly EntryRow[] | null) => rows?.map((r) => r.id) ?? null;
+
+  it('when: lists your own entries at a local weekday and hour, as the clock counts them', () => {
+    const mine = row('2026-11-02T09:30:00Z'); // Monday 10:30 in Berlin
+    const theirs = row('2026-11-02T09:40:00Z', { speaker: 'Claude' });
+    const later = row('2026-11-09T09:10:00Z'); // the next Monday, same hour
+    const other = row('2026-11-03T09:30:00Z'); // Tuesday
+    const rows = [mine, theirs, later, other];
+    const opts = { now, zone: 'Europe/Berlin' };
+    expect(ids(questionEntries('when', 'd0h10', rows, opts))).toEqual([later.id, mine.id]);
+    const clock = clockAnswer(rows, new LocalClock('Europe/Berlin'));
+    clock.cells.forEach((hours, d) => hours.forEach((n, h) => expect(questionEntries('when', `d${d}h${h}`, rows, opts)!.length).toBe(n)));
+    expect(questionEntries('when', 'd0h24', rows, opts)).toBeNull();
+    expect(questionEntries('when', 'd7h1', rows, opts)).toBeNull();
+    expect(questionEntries('when', 'Monday', rows, opts)).toBeNull();
+  });
+
+  it('days: lists a local day, newest first', () => {
+    const a = row('2026-11-01T23:30:00Z'); // 2 Nov in Berlin
+    const b = row('2026-11-02T08:00:00Z');
+    const c = row('2026-11-01T10:00:00Z');
+    expect(ids(questionEntries('days', '2026-11-02', [a, b, c], { now, zone: 'Europe/Berlin' }))).toEqual([b.id, a.id]);
+    expect(questionEntries('days', '2 Nov', [a], { now, zone: 'UTC' })).toBeNull();
+  });
+
+  it('rose: lists one band in one month, Other as everything the answer folded into it', () => {
+    const rows: EntryRow[] = [];
+    for (let k = 0; k < 5; k++) rows.push(row('2026-11-10T10:00:00Z', { source: 'Notes' }));
+    for (const s of ['A', 'B', 'C', 'D', 'E', 'F']) rows.push(row('2026-11-01T10:00:00Z', { source: s }));
+    rows.push(row('2026-10-01T10:00:00Z', { source: 'F' }));
+    const opts = { now, zone: 'UTC', by: 'source' };
+    const bands = streamAnswer(rows, utc, now, 'source').series.map((s) => s.key);
+    expect(bands.at(-1)).toBe(OTHER_KEY);
+    const folded = ['A', 'B', 'C', 'D', 'E', 'F'].filter((s) => !bands.includes(s));
+    expect(questionEntries('rose', `2026-11|${OTHER_KEY}`, rows, opts)!.map((r) => r.source).sort()).toEqual(folded);
+    expect(questionEntries('rose', '2026-11|Notes', rows, opts)).toHaveLength(5);
+    expect(questionEntries('rose', '2026-10|F', rows, { ...opts, by: 'folder' })).toBeNull();
+    expect(questionEntries('rose', '2026-11|Nope', rows, opts)).toBeNull();
+    expect(questionEntries('rose', 'Notes', rows, opts)).toBeNull();
+  });
+
+  it('back and lifespan: list a thread, or with by=project a project', () => {
+    const a = row('2026-09-01T10:00:00Z', { threadId: 7, project: 'Garden' });
+    const b = row('2026-11-01T10:00:00Z', { threadId: 7, project: 'Garden' });
+    const c = row('2026-11-02T10:00:00Z', { threadId: 8, project: 'Garden' });
+    const rows = [a, b, c];
+    expect(ids(questionEntries('back', '7', rows, { now }))).toEqual([b.id, a.id]);
+    expect(ids(questionEntries('lifespan', '8', rows, { now }))).toEqual([c.id]);
+    expect(ids(questionEntries('back', 'Garden', rows, { now, by: 'project' }))).toEqual([c.id, b.id, a.id]);
+    expect(questionEntries('lifespan', 'Garden', rows, { now })).toBeNull();
+  });
+
+  it('alone: lists a project, or a folder when no entry has a project', () => {
+    const a = row('2026-11-01T10:00:00Z', { folder: 'Work' });
+    const b = row('2026-11-02T10:00:00Z', { folder: 'Home' });
+    expect(ids(questionEntries('alone', 'Work', [a, b], { now }))).toEqual([a.id]);
+    const c = row('2026-11-03T10:00:00Z', { folder: 'Work', project: 'Garden' });
+    expect(ids(questionEntries('alone', 'Work', [a, b, c], { now }))).toEqual([]);
+    expect(ids(questionEntries('alone', 'Garden', [a, b, c], { now }))).toEqual([c.id]);
+  });
+
+  it('whose: lists your entries or everyone else\'s in one month', () => {
+    const a = row('2026-11-01T10:00:00Z');
+    const b = row('2026-11-02T10:00:00Z', { speaker: 'Claude' });
+    const opts = { now, zone: 'UTC' };
+    expect(ids(questionEntries('whose', '2026-11|you', [a, b], opts))).toEqual([a.id]);
+    expect(ids(questionEntries('whose', '2026-11|others', [a, b], opts))).toEqual([b.id]);
+    expect(questionEntries('whose', '2026-11|them', [a, b], opts)).toBeNull();
   });
 });

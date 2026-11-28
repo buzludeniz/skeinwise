@@ -457,7 +457,31 @@ describe('the questions (src/server/questions.ts)', () => {
     expect((await api('questions/when?tz=%3Cscript%3E')).status).toBe(400);
   });
 
+  it('lists the entries behind a mark, as many as the answer counted', async () => {
+    const days = (await api('questions/days?tz=UTC')).body as { start: string; counts: number[] };
+    const i = days.counts.findIndex((n) => n > 0);
+    expect(i).toBeGreaterThanOrEqual(0);
+    const day = new Date(Date.parse(`${days.start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
+    const r = await api(`questions/days/entries?tz=UTC&mark=${day}`);
+    expect(r.status).toBe(200);
+    expect(r.body.total).toBe(days.counts[i]);
+    expect(r.body.entries[0]).toMatchObject({ id: expect.any(Number), createdAt: expect.stringContaining(day) });
+
+    const whose = (await api('questions/whose?tz=UTC')).body as { months: string[]; mine: number[] };
+    const m = whose.mine.findIndex((n) => n > 0);
+    const r2 = await api(`questions/whose/entries?tz=UTC&mark=${encodeURIComponent(`${whose.months[m]}|you`)}`);
+    expect(r2.body.total).toBe(whose.mine[m]);
+  });
+
+  it('refuses a mark the question does not draw, or none', async () => {
+    expect((await api('questions/when/entries?mark=d9h1')).status).toBe(400);
+    expect((await api('questions/when/entries')).status).toBe(400);
+    expect((await api('questions/nope/entries?mark=x')).status).toBe(404);
+    expect((await api('questions/days/entries?mark=2026-11-01&tz=Mars/Olympus')).status).toBe(400);
+  });
+
   it('needs the token', async () => {
     expect((await api('questions/when', { token: null })).status).toBe(401);
+    expect((await api('questions/days/entries?mark=2026-11-01', { token: null })).status).toBe(401);
   });
 });

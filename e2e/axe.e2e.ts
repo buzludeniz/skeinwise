@@ -135,7 +135,26 @@ const WIDE: Screen[] = [
   simple('stats', 'stats', heading('Stats')),
   simple('timeline', 'timeline', heading('Timeline')),
   simple('profile', 'profile', heading('Profile')),
-  simple('workbench', 'workbench', heading('Workbench')),
+  {
+    name: 'workbench, questions',
+    run: async (page, scan) => {
+      await open(page, 'workbench');
+      const questions = page.getByRole('tabpanel', { name: 'Questions' });
+      const chart = questions.getByRole('group', { name: 'Your own entries by weekday and hour' });
+      await expect(chart).toBeVisible();
+      await scan('questions, when');
+      await chart.locator('rect[tabindex="0"]').press('Enter');
+      await expect(questions.getByRole('region', { name: /^Entries: / }).getByRole('listitem').first()).toBeVisible();
+      await scan('questions, a mark\'s entries');
+      await questions.getByRole('button', { name: 'Who did the talking?' }).click();
+      await expect(questions.getByRole('group', { name: 'Your entries and everyone else’s, by month' })).toBeVisible();
+      await scan('questions, whose');
+      await questions.getByRole('button', { name: 'Which days was I here?' }).click();
+      await expect(questions.getByRole('group', { name: 'Entries on each day of the last year' })).toBeVisible();
+      await scan('questions, days');
+    },
+  },
+  simple('table builder', 'table', heading('Workbench')),
   simple('activity', 'activity', heading('Workbench')),
   VIEWS,
   simple('guide', 'guide', panel('Reading your brain')),
@@ -221,6 +240,7 @@ const COMPACT: Screen[] = [
     },
   },
   simple('threads', 'threads', (page) => page.getByRole('navigation', { name: 'Views' })),
+  simple('workbench, questions', 'workbench', (page) => page.getByRole('group', { name: 'Your own entries by weekday and hour' })),
   VIEWS,
   simple('reader', 'reader', (page) => panel('Reader')(page).getByRole('article')),
   simple('editor', 'editor', (page) => page.getByRole('dialog', { name: /^Edit / })),

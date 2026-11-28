@@ -3,7 +3,7 @@
 import { useEffect, useReducer, useRef } from 'preact/hooks';
 import type { ColourGrouping } from './groups.ts';
 import type { Layout } from './layout.ts';
-import type { BrainData, Config, OrganiseJob, OrganiserState, Status } from './types.ts';
+import type { BrainData, Config, OrganiseJob, OrganiserState, QuestionKey, Status } from './types.ts';
 
 export type View = 'brain' | 'threads' | 'stats' | 'timeline' | 'profile' | 'workbench' | 'views' | 'assistant';
 /** What the rail opens, and keys 1 to 9 for its first nine entries: a view, or a panel over the current one. */
@@ -49,8 +49,9 @@ export interface AppState {
   view: View;
   panel: Panel;
   nav: NavSection;
-  /** The Workbench's tab. */
-  workbenchTab: 'table' | 'activity';
+  /** The Workbench's tab, and the question its Questions tab shows. */
+  workbenchTab: 'questions' | 'table' | 'activity';
+  question: QuestionKey;
   /** The notes editor, over everything but the rail. */
   editor: { id: number | null; title: string } | null;
   command: { open: boolean; text: string };
@@ -82,7 +83,8 @@ export const initialState: AppState = {
   view: 'brain',
   panel: null,
   nav: { kind: 'inbox' },
-  workbenchTab: 'table',
+  workbenchTab: 'questions',
+  question: 'when',
   editor: null,
   command: { open: false, text: '' },
   menuOpen: false,

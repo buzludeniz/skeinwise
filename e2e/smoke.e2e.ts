@@ -140,12 +140,16 @@ test("moves along Workbench's tabs and its choices with the arrow keys", async (
   const rail = await openRecord(page);
   await rail.getByRole('button', { name: 'Workbench' }).click();
   const tab = (name: string) => page.getByRole('tablist', { name: 'Workbench' }).getByRole('tab', { name, exact: true });
-  await tab('Table builder').focus();
-  await page.keyboard.press('ArrowRight');
+  // The Workbench opens on Questions; the arrows wrap at both ends.
+  await expect(tab('Questions')).toHaveAttribute('aria-selected', 'true');
+  await tab('Questions').focus();
+  await page.keyboard.press('ArrowLeft');
   await expect(tab('Activity')).toBeFocused();
   await expect(tab('Activity')).toHaveAttribute('aria-selected', 'true');
-  await expect(tab('Table builder')).toHaveAttribute('tabindex', '-1');
+  await expect(tab('Questions')).toHaveAttribute('tabindex', '-1');
   await expect(page.getByRole('tabpanel', { name: 'Activity' })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(tab('Questions')).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(tab('Table builder')).toBeFocused();
   await expect(page.getByRole('tabpanel', { name: 'Table builder' })).toBeVisible();
@@ -170,6 +174,51 @@ test("moves along Workbench's tabs and its choices with the arrow keys", async (
     await expect(radio(name)).toBeFocused();
     await expect(radio(name)).toHaveAttribute('aria-checked', 'true');
   }
+});
+
+test('answers a question with a chart the arrow keys walk, and lists the entries behind a mark', async ({ page }) => {
+  const rail = await openRecord(page);
+  await rail.getByRole('button', { name: 'Workbench' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Questions' });
+  const list = panel.getByRole('list', { name: 'Questions' });
+  await expect(list.getByRole('button', { name: 'When do I write?' })).toHaveAttribute('aria-current', 'true');
+  await expect(panel.getByRole('heading', { name: 'When do I write?', level: 2 })).toBeVisible();
+  await expect(panel.getByText(/^You write most on \w+days, and \d+% of your entries land between/)).toBeVisible();
+
+  // The chart is one Tab stop: only one of its marks is in the Tab order, and the arrows move it.
+  const chart = panel.getByRole('group', { name: 'Your own entries by weekday and hour' });
+  await expect(chart).toBeVisible();
+  const stop = chart.locator('rect[tabindex="0"]');
+  await expect(stop).toHaveCount(1);
+  const first = await stop.getAttribute('aria-label');
+  await stop.focus();
+  await page.keyboard.press('End');
+  const focused = chart.locator('rect:focus');
+  await expect(focused).not.toHaveAttribute('aria-label', first!);
+  await expect(chart.locator('rect[tabindex="0"]')).toHaveCount(1);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Home');
+  await expect(focused).toHaveAttribute('aria-label', first!);
+  await page.keyboard.press('ArrowRight');
+  await expect(focused).not.toHaveAttribute('aria-label', first!);
+  const label = (await focused.getAttribute('aria-label'))!;
+
+  // Enter lists the entries behind the mark, as many as its label counts.
+  await page.keyboard.press('Enter');
+  const entries = panel.getByRole('region', { name: `Entries: ${label.replace(/: \d+ entr\w+$/, '')}` });
+  await expect(entries).toBeVisible();
+  const count = label.match(/: (\d+) entr/)![1]!;
+  await expect(entries.getByText(new RegExp(`^${count} entr`))).toBeVisible();
+  await expect(entries.getByRole('listitem')).toHaveCount(Number(count));
+
+  // Another question draws its own chart, with a legend for its colours, and closes the list.
+  await list.getByRole('button', { name: 'Who did the talking?' }).click();
+  await expect(panel.getByRole('group', { name: 'Your entries and everyone else’s, by month' })).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Colours' })).toHaveText(/You.*Others/);
+  await expect(entries).toBeHidden();
+  await list.getByRole('button', { name: 'Which days was I here?' }).click();
+  await expect(panel.getByRole('group', { name: 'Entries on each day of the last year' })).toBeVisible();
+  await expect(panel.getByText(/^You were here on \d+ of the last 365 days\./)).toBeVisible();
 });
 
 test("waits for a yes before an agent's request changes anything, and shows its words as text", async ({ page }) => {

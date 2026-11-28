@@ -57,7 +57,8 @@ async function applySeed(): Promise<void> {
       setState({ view: 'brain', layout: 'brain' });
       break;
     case 'activity':
-      setState({ view: 'workbench', workbenchTab: 'activity' });
+    case 'table':
+      setState({ view: 'workbench', workbenchTab: seed });
       break;
     case 'guide':
       openPanel({ kind: 'guide' });
