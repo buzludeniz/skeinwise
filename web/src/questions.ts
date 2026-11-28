@@ -6,10 +6,10 @@
 import { niceMax, sparseLabels } from './chart.ts';
 import { COMEBACK_DAYS } from '../../src/server/questions.ts';
 import { fmtDate, fmtMonth, fmtNum, plural, speakerName } from './format.ts';
-import type { ClockAnswer, DaysAnswer, Need, QuestionAnswer, QuestionKey, WhoseAnswer } from './types.ts';
+import type { AloneAnswer, ClockAnswer, ComebackAnswer, DaysAnswer, LifespanAnswer, Need, QuestionAnswer, QuestionKey, StreamAnswer, WhoseAnswer } from './types.ts';
 
 /** The questions the tab lists, in order. */
-export const QUESTION_ORDER: readonly QuestionKey[] = ['when', 'days', 'whose'];
+export const QUESTION_ORDER: readonly QuestionKey[] = ['when', 'days', 'rose', 'back', 'lifespan', 'alone', 'whose'];
 
 export const QUESTIONS: Record<QuestionKey, { title: string; answers: string }> = {
   when: { title: 'When do I write?', answers: 'The weekdays and hours your own entries land on, in your time zone.' },
@@ -101,6 +101,8 @@ export interface Box {
   /** Shaded by its share of the busiest box (0 to 1), or coloured as series `series`, or else a faint empty box. */
   heat?: number;
   series?: number;
+  /** Drawn as an arc over the box, rising from its bottom corners to its top, rather than as the box itself. */
+  arc?: boolean;
   /** What the box stands for ("Monday, 09:00 to 10:00"), and that with its count, for its tooltip and screen readers. */
   name: string;
   label: string;
@@ -122,15 +124,47 @@ export interface Rule {
   y2: number;
 }
 
+/** A line with nothing behind it, in series colour `series`: a curve, or the area under one. */
+export interface Path {
+  key: string;
+  d: string;
+  kind: 'curve' | 'area';
+  series: number;
+}
+
 export interface Figure {
   height: number;
   boxes: Box[];
   labels: Label[];
   rules: Rule[];
+  paths?: Path[];
   /** What the figure shows, for people who can't see it. */
   summary: string;
   /** Series names, in colour order, for the legend; empty for shaded figures. */
   legend: string[];
+  /** 'rows' when the boxes are a list read from the top down, so the arrows step through it in order. */
+  nav?: 'rows';
+}
+
+const dayStart = (s: string) => Date.parse(`${s.slice(0, 10)}T00:00:00Z`);
+
+/** Up to `room` dates spread evenly from `t0` to `t1` along the bottom, as months over a long span and days over a short one. */
+function timeLabels(t0: number, t1: number, x: (t: number) => number, y: number, room: number): Label[] {
+  const n = Math.max(2, Math.min(room, 8));
+  const long = t1 - t0 > 120 * DAY;
+  const out: Label[] = [];
+  for (let i = 0; i < n; i++) {
+    const t = t0 + ((t1 - t0) * i) / (n - 1);
+    const text = long ? fmtMonth(t) : fmtDate(t);
+    if (out.at(-1)?.text === text) continue;
+    out.push({ key: `t${i}`, x: x(t), y, text, anchor: i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle' });
+  }
+  return out;
+}
+
+/** A name cut to `chars` characters, with an ellipsis when it was longer. */
+function cut(name: string, chars: number): string {
+  return name.length > chars ? `${name.slice(0, Math.max(1, chars - 1))}…` : name;
 }
 
 /** When do I write? Seven rows of weekdays, 24 columns of hours, shaded by entries. */
@@ -231,17 +265,202 @@ export function whoseLayout(a: WhoseAnswer, width: number): Figure {
   return { height: H, boxes, labels, rules, summary: 'Your entries and everyone else’s, by month', legend: [speakerName('you'), 'Others'] };
 }
 
-/** The figure for an answer, or null for a question this tab doesn't draw yet. */
-export function figureFor(a: QuestionAnswer, width: number): Figure | null {
+/** A band's name as the person reads it: their own entries under their own name. */
+export function bandName(a: StreamAnswer, key: string): string {
+  return a.by === 'speaker' ? speakerName(key) : key;
+}
+
+/** What rose and fell? A column a month, its bands stacked about the middle line, so the months read as one stream. */
+export function streamLayout(a: StreamAnswer, width: number): Figure {
+  const H = 260;
+  const pad = { l: 4, r: 4, t: 8, b: 26 };
+  const n = a.months.length;
+  const pw = width - pad.l - pad.r;
+  const band = pw / Math.max(1, n);
+  const bw = Math.max(2, band * 0.82);
+  const tall = H - pad.t - pad.b;
+  const mid = pad.t + tall / 2;
+  const totals = a.months.map((_, i) => a.series.reduce((sum, s) => sum + (s.counts[i] ?? 0), 0));
+  const scale = tall / Math.max(1, ...totals);
+  const boxes: Box[] = [];
+  a.months.forEach((m, i) => {
+    const x = pad.l + i * band + (band - bw) / 2;
+    let y = mid - (totals[i]! * scale) / 2;
+    const month = fmtMonth(m);
+    a.series.forEach((s, j) => {
+      const v = s.counts[i] ?? 0;
+      const h = v * scale;
+      const name = `${month}, ${bandName(a, s.key)}`;
+      // A hairline between bands; a band with entries keeps at least two pixels, so it can be seen and clicked.
+      boxes.push({ key: `${m}|${s.key}`, x, y, w: bw, h: v ? Math.max(2, h - 1) : 0, mark: v ? `${m}|${s.key}` : null, series: j, name, label: `${name}: ${v ? plural(v, 'entry', 'entries') : 'none'}` });
+      y += h;
+    });
+  });
+  const labels: Label[] = [];
+  for (const i of sparseLabels(n, Math.floor(pw / 70))) labels.push({ key: `m${a.months[i]}`, x: pad.l + i * band + band / 2, y: H - 6, text: fmtMonth(a.months[i]!), anchor: 'middle' });
+  return { height: H, boxes, labels, rules: [], summary: `Entries each month, by ${a.by}`, legend: a.series.map((s) => bandName(a, s.key)) };
+}
+
+/**
+ * What came back? Each comeback is an arc over its quiet, from the last entry before it to the day it came back, along
+ * the record's whole span; the longer the quiet, the higher the arc. Oldest first, so the newest draw on top.
+ */
+export function comebackLayout(a: ComebackAnswer, width: number): Figure {
+  const H = 240;
+  const pad = { l: 8, r: 8, t: 10, b: 26 };
+  const base = H - pad.b;
+  const arcs = [...a.arcs].sort((p, q) => p.left.localeCompare(q.left) || p.back.localeCompare(q.back));
+  const t0 = a.first ? dayStart(a.first) : arcs.length ? Math.min(...arcs.map((c) => dayStart(c.left))) : 0;
+  const t1 = Math.max(t0 + DAY, a.last ? dayStart(a.last) : 0, ...arcs.map((c) => dayStart(c.back)));
+  const pw = width - pad.l - pad.r;
+  const x = (t: number) => pad.l + ((t - t0) / (t1 - t0)) * pw;
+  const longest = Math.max(COMEBACK_DAYS, ...arcs.map((c) => c.days));
+  const boxes: Box[] = arcs.map((c) => {
+    const x1 = x(dayStart(c.left));
+    const h = Math.max(6, (c.days / longest) * (base - pad.t));
+    return {
+      key: `${c.id}|${c.left}`,
+      x: x1,
+      y: base - h,
+      w: Math.max(2, x(dayStart(c.back)) - x1),
+      h,
+      mark: c.id,
+      series: 0,
+      arc: true,
+      name: c.title,
+      label: `${c.title}: came back on ${fmtDate(c.back)} after ${plural(c.days, 'day')} of quiet`,
+    };
+  });
+  const what = a.by === 'thread' ? 'Threads' : 'Projects';
+  const shown = a.count > arcs.length ? `, the newest ${fmtNum(arcs.length)} of ${fmtNum(a.count)}` : '';
+  return {
+    height: H,
+    boxes,
+    labels: timeLabels(t0, t1, x, H - 6, Math.floor(pw / 90)),
+    rules: [{ key: 'base', x1: pad.l, y1: base, x2: width - pad.r, y2: base }],
+    summary: `${what} that came back after ${COMEBACK_DAYS} days or more of quiet${shown}`,
+    legend: [],
+  };
+}
+
+/** A span of days, short, for an axis: "3d", "2w", "6m", "1y". */
+function shortSpan(days: number): string {
+  if (days < 7) return `${days}d`;
+  if (days < 30) return `${Math.round(days / 7)}w`;
+  if (days < 365) return `${Math.round(days / 30)}m`;
+  return `${Math.round(days / 365)}y`;
+}
+
+/**
+ * How long do ideas live? A line per thread from its first entry to its last, the oldest at the top; below, a curve of
+ * the share of all threads that lived at least each span.
+ */
+export function lifespanLayout(a: LifespanAnswer, width: number): Figure {
+  const pad = { l: 44, r: 8 };
+  const pw = width - pad.l - pad.r;
+  const n = a.lines.length;
+  const row = Math.max(5, Math.min(10, 300 / Math.max(1, n)));
+  const thick = Math.max(3, row * 0.6);
+  const t0 = n ? Math.min(...a.lines.map((l) => Date.parse(l.first))) : 0;
+  const t1 = Math.max(t0 + DAY, ...a.lines.map((l) => Date.parse(l.last)));
+  const x = (t: number) => pad.l + ((t - t0) / (t1 - t0)) * pw;
+  const boxes: Box[] = a.lines.map((l, i) => {
+    const x1 = x(Date.parse(l.first));
+    const alive = l.life < 1 ? 'all in one day' : `alive ${span(l.life)}`;
+    return {
+      key: String(l.id),
+      x: x1,
+      y: i * row + (row - thick) / 2,
+      w: Math.max(thick, x(Date.parse(l.last)) - x1),
+      h: thick,
+      mark: String(l.id),
+      series: 0,
+      name: l.title,
+      label: `${l.title}: ${alive}, ${plural(l.count, 'entry', 'entries')}, ${fmtDate(l.first)} to ${fmtDate(l.last)}`,
+    };
+  });
+  const labels = timeLabels(t0, t1, x, n * row + 14, Math.floor(pw / 90));
+  // The survival curve, under the lines.
+  const top = n * row + 50;
+  const tall = 110;
+  const floor = top + tall;
+  const step = pw / (a.survival.length - 1);
+  const points = a.survival.map((s, i) => ({ ...s, x: pad.l + i * step, y: floor - s.share * tall }));
+  const curve = points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+  for (const p of points)
+    boxes.push({ key: `s${p.days}`, x: p.x - 3, y: p.y - 3, w: 6, h: 6, mark: null, series: 0, name: shortSpan(p.days), label: `${pct(p.share)} lived ${p.days ? `at least ${plural(p.days, 'day')}` : 'at all'}` });
+  labels.push({ key: 'caption', x: pad.l, y: top - 14, text: 'Share of threads still going after…', anchor: 'start' });
+  for (const [share, key] of [[1, 'y100'], [0.5, 'y50'], [0, 'y0']] as const) labels.push({ key, x: pad.l - 8, y: floor - share * tall + 4, text: pct(share), anchor: 'end' });
+  const every = step < 30 ? 2 : 1;
+  points.forEach((p, i) => {
+    if (i % every === 0 || i === points.length - 1) labels.push({ key: `x${p.days}`, x: p.x, y: floor + 16, text: shortSpan(p.days), anchor: 'middle' });
+  });
+  const rules: Rule[] = [0, 0.5, 1].map((share) => ({ key: `g${share}`, x1: pad.l, y1: floor - share * tall, x2: width - pad.r, y2: floor - share * tall }));
+  const last = points.at(-1)!;
+  return {
+    height: floor + 24,
+    boxes,
+    labels,
+    rules,
+    paths: [
+      { key: 'area', d: `${curve} L${last.x.toFixed(1)} ${floor} L${pad.l} ${floor} Z`, kind: 'area', series: 0 },
+      { key: 'curve', d: curve, kind: 'curve', series: 0 },
+    ],
+    summary: `How long each of ${plural(n, 'thread')} stayed alive, and the share of all ${fmtNum(a.threads)} that lived at least each span`,
+    legend: [],
+    nav: 'rows',
+  };
+}
+
+/** What have I left alone? A bar per project or folder, from its last entry to today, the longest quiet at the top. */
+export function aloneLayout(a: AloneAnswer, width: number): Figure {
+  const gutter = Math.round(Math.min(180, Math.max(90, width * 0.3)));
+  const right = 76;
+  const head = 20;
+  const row = 28;
+  const bar = 16;
+  const now = width - right;
+  const pw = now - gutter;
+  const longest = Math.max(1, ...a.groups.map((g) => g.quiet));
+  const boxes: Box[] = [];
+  const labels: Label[] = [{ key: 'today', x: now, y: 12, text: 'Today', anchor: 'middle' }];
+  a.groups.forEach((g, i) => {
+    const w = Math.max(3, (g.quiet / longest) * pw);
+    const y = head + i * row;
+    const quiet = g.quiet < 1 ? 'a new entry today' : `no new entry for ${plural(g.quiet, 'day')}, since ${fmtDate(g.last)}`;
+    boxes.push({ key: g.name, x: now - w, y: y + (row - bar) / 2, w, h: bar, mark: g.name, series: 0, name: g.name, label: `${g.name}: ${quiet}` });
+    labels.push({ key: `n${i}`, x: gutter - 10, y: y + row / 2 + 4, text: cut(g.name, Math.floor((gutter - 14) / 6.5)), anchor: 'end' });
+    labels.push({ key: `d${i}`, x: now + 8, y: y + row / 2 + 4, text: plural(g.quiet, 'day'), anchor: 'start' });
+  });
+  const height = head + a.groups.length * row + 4;
+  return {
+    height,
+    boxes,
+    labels,
+    rules: [{ key: 'now', x1: now, y1: head - 4, x2: now, y2: height }],
+    summary: `${a.by === 'project' ? 'Projects' : 'Folders'} by how long since their last entry`,
+    legend: [],
+    nav: 'rows',
+  };
+}
+
+/** The figure for an answer. */
+export function figureFor(a: QuestionAnswer, width: number): Figure {
   switch (a.key) {
     case 'when':
       return clockLayout(a, width);
     case 'days':
       return daysLayout(a, width);
+    case 'rose':
+      return streamLayout(a, width);
+    case 'back':
+      return comebackLayout(a, width);
+    case 'lifespan':
+      return lifespanLayout(a, width);
+    case 'alone':
+      return aloneLayout(a, width);
     case 'whose':
       return whoseLayout(a, width);
-    default:
-      return null;
   }
 }
 
@@ -256,6 +475,17 @@ export function firstMark(boxes: readonly Box[]): number {
 
 export function lastMark(boxes: readonly Box[]): number {
   return boxes.findLastIndex((b) => b.mark !== null);
+}
+
+/**
+ * Where an arrow key goes from box `from`: in a list, to the box with entries before or after it; otherwise to the
+ * nearest one that way on the figure. `from` itself when there is none.
+ */
+export function stepMark(fig: Pick<Figure, 'boxes' | 'nav'>, from: number, dir: Direction): number {
+  if (fig.nav !== 'rows') return nearest(fig.boxes, from, dir);
+  const by = dir === 'left' || dir === 'up' ? -1 : 1;
+  for (let i = from + by; i >= 0 && i < fig.boxes.length; i += by) if (fig.boxes[i]!.mark !== null) return i;
+  return from;
 }
 
 /**

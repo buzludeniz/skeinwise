@@ -221,6 +221,63 @@ test('answers a question with a chart the arrow keys walk, and lists the entries
   await expect(panel.getByText(/^You were here on \d+ of the last 365 days\./)).toBeVisible();
 });
 
+test('draws bands by any key, comeback arcs, lifelines and quiet bars, each walked by the keys', async ({ page }) => {
+  const rail = await openRecord(page);
+  await rail.getByRole('button', { name: 'Workbench' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Questions' });
+  const list = panel.getByRole('list', { name: 'Questions' });
+  const colours = panel.getByRole('list', { name: 'Colours' });
+
+  // Rises and falls: bands by source, then by speaker, each with its own legend.
+  await list.getByRole('button', { name: 'What rose and fell?' }).click();
+  await expect(panel.getByRole('group', { name: 'Entries each month, by source' })).toBeVisible();
+  await expect(colours).toContainText('Claude Code');
+  await panel.getByRole('radiogroup', { name: 'Bands by' }).getByRole('radio', { name: 'Speaker' }).click();
+  await expect(panel.getByRole('group', { name: 'Entries each month, by speaker' })).toBeVisible();
+  await expect(colours).toContainText(/You/);
+  await expect(colours).not.toContainText('Claude Code');
+
+  // Comebacks of projects: arcs with one Tab stop, the arrows move along them, and Enter lists an arc's entries.
+  await list.getByRole('button', { name: 'What came back?' }).click();
+  await panel.getByRole('radiogroup', { name: 'Comebacks of' }).getByRole('radio', { name: 'Projects' }).click();
+  const arcs = panel.getByRole('group', { name: /^Projects that came back after \d+ days or more of quiet/ });
+  await expect(arcs).toBeVisible();
+  const stop = arcs.locator('path.arc[tabindex="0"]');
+  await expect(stop).toHaveCount(1);
+  const first = (await stop.getAttribute('aria-label'))!;
+  await stop.focus();
+  const onArc = arcs.locator('path.arc:focus');
+  await page.keyboard.press('ArrowRight');
+  await expect(onArc).not.toHaveAttribute('aria-label', first);
+  await page.keyboard.press('Home');
+  await expect(onArc).toHaveAttribute('aria-label', first);
+  await page.keyboard.press('Enter');
+  await expect(panel.getByRole('region', { name: `Entries: ${first.replace(/: came back on .*$/, '')}` })).toBeVisible();
+
+  // Lifelines are a list: Down and Up step to the next and previous thread.
+  await list.getByRole('button', { name: 'How long do ideas live?' }).click();
+  const lives = panel.getByRole('group', { name: /^How long each of \d+ threads? stayed alive/ });
+  await expect(lives).toBeVisible();
+  const line = lives.locator('rect.mark[tabindex="0"]');
+  const top = (await line.getAttribute('aria-label'))!;
+  await line.focus();
+  const onLine = lives.locator('rect.mark:focus');
+  await page.keyboard.press('ArrowDown');
+  await expect(onLine).not.toHaveAttribute('aria-label', top);
+  await page.keyboard.press('ArrowUp');
+  await expect(onLine).toHaveAttribute('aria-label', top);
+
+  // Left alone: the bars run back from today, and Enter on one lists that project's entries.
+  await list.getByRole('button', { name: 'What have I left alone?' }).click();
+  const quiet = panel.getByRole('group', { name: 'Projects by how long since their last entry' });
+  await expect(quiet).toBeVisible();
+  const bar = quiet.locator('rect.mark[tabindex="0"]');
+  const name = (await bar.getAttribute('aria-label'))!.replace(/: no new entry .*$/, '');
+  await bar.press('Enter');
+  const entries = panel.getByRole('region', { name: `Entries: ${name}` });
+  await expect(entries.getByRole('listitem').first()).toBeVisible();
+});
+
 test("waits for a yes before an agent's request changes anything, and shows its words as text", async ({ page }) => {
   const home = join(runFolder(), 'home');
   const now = new Date().toISOString();

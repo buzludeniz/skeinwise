@@ -3,8 +3,27 @@
 // test/server/questions.test.ts, and the browser side in e2e/smoke.e2e.ts.
 
 import { describe, expect, it } from 'vitest';
-import type { ClockAnswer, DaysAnswer, WhoseAnswer } from '../../src/server/questions.ts';
-import { answerLine, clockLayout, daysLayout, enough, figureFor, firstMark, lastMark, nearest, needLine, QUESTION_ORDER, QUESTIONS, whoseLayout, type Box } from '../../web/src/questions.ts';
+import type { AloneAnswer, ClockAnswer, ComebackAnswer, DaysAnswer, LifespanAnswer, StreamAnswer, WhoseAnswer } from '../../src/server/questions.ts';
+import {
+  aloneLayout,
+  answerLine,
+  clockLayout,
+  comebackLayout,
+  daysLayout,
+  enough,
+  figureFor,
+  firstMark,
+  lastMark,
+  lifespanLayout,
+  nearest,
+  needLine,
+  QUESTION_ORDER,
+  QUESTIONS,
+  stepMark,
+  streamLayout,
+  whoseLayout,
+  type Box,
+} from '../../web/src/questions.ts';
 
 const need = (have: number, want = 14) => ({ have, want, unit: 'days with your entries' });
 
@@ -19,8 +38,59 @@ function clock(cells: Record<string, number>): ClockAnswer {
   return { key: 'when', need: need(20), cells: grid, total, peakDay: 2, peakHour: 22, peakShare: 0.4 };
 }
 
+const stream: StreamAnswer = {
+  key: 'rose',
+  need: need(3, 3),
+  by: 'speaker',
+  months: ['2026-09', '2026-10', '2026-11'],
+  series: [
+    { key: 'you', counts: [4, 0, 2] },
+    { key: 'Ada', counts: [2, 2, 0] },
+  ],
+  rose: null,
+  fell: null,
+};
+
+const comeback: ComebackAnswer = {
+  key: 'back',
+  need: need(365, 60),
+  by: 'thread',
+  first: '2025-01-01',
+  last: '2026-01-01',
+  arcs: [
+    { id: '7', title: 'Garden', left: '2025-09-01', back: '2025-11-30', days: 90 },
+    { id: '3', title: 'Kiln', left: '2025-02-01', back: '2025-03-03', days: 30 },
+  ],
+  count: 2,
+  groups: 2,
+};
+
+const lifespan: LifespanAnswer = {
+  key: 'lifespan',
+  need: need(12, 10),
+  lines: [
+    { id: 1, title: 'One', first: '2026-01-01T00:00:00.000Z', last: '2026-03-02T00:00:00.000Z', life: 60, count: 9 },
+    { id: 2, title: 'Two', first: '2026-02-01T10:00:00.000Z', last: '2026-02-01T12:00:00.000Z', life: 2 / 24, count: 2 },
+  ],
+  survival: [0, 1, 2, 3, 7, 14, 30, 60, 90, 180, 365].map((days, i) => ({ days, share: Math.max(0, 1 - i * 0.1) })),
+  median: 3,
+  threads: 12,
+};
+
+const alone: AloneAnswer = {
+  key: 'alone',
+  need: need(3, 2),
+  by: 'folder',
+  groups: [
+    { name: 'Old letters from a folder with a long name', count: 4, last: '2026-01-01T00:00:00.000Z', quiet: 300 },
+    { name: 'Work', count: 9, last: '2026-11-27T00:00:00.000Z', quiet: 1 },
+    { name: 'Today', count: 2, last: '2026-11-28T00:00:00.000Z', quiet: 0 },
+  ],
+};
+
 describe('the questions', () => {
-  it('lists each question it draws once, with its words', () => {
+  it('lists each question once, with its words', () => {
+    expect(QUESTION_ORDER).toHaveLength(7);
     expect(new Set(QUESTION_ORDER).size).toBe(QUESTION_ORDER.length);
     for (const k of QUESTION_ORDER) {
       expect(QUESTIONS[k].title).toMatch(/\?$/);
@@ -46,6 +116,18 @@ describe('answerLine', () => {
     expect(answerLine(days)).toMatch(/^You were here on 9 of the last 365 days\. Your longest run was 3 days in a row, ending .+\.$/);
     expect(answerLine({ ...days, longest: 1 })).toBe('You were here on 9 of the last 365 days. No two days in a row yet.');
     expect(answerLine({ ...days, active: 0 })).toBe('No entries in the last year.');
+  });
+
+  it('reads what rose and fell, under the names the bands go by', () => {
+    expect(answerLine(stream)).toBe('Rises and falls need six months of entries to compare.');
+    const six = { ...stream, months: ['a', 'b', 'c', 'd', 'e', 'f'], rose: { key: 'you', before: 2, after: 9 }, fell: { key: 'Ada', before: 5, after: 1 } };
+    expect(answerLine(six)).toBe('In the last three months, You rose most (from 2 to 9 entries) and Ada fell most (from 5 to 1), against the three before.');
+  });
+
+  it('reads the latest comeback, how long ideas live and what was left alone', () => {
+    expect(answerLine(comeback)).toBe('2 threads came back after 30 days or more of quiet. The latest, “Garden”, returned on 30 Nov 2025 after 90 days.');
+    expect(answerLine(lifespan)).toBe('Half your threads stay alive for 3 days or longer, and 40% last a month or more.');
+    expect(answerLine(alone)).toBe('“Old letters from a folder with a long name” has gone longest without a new entry: 300 days, since 1 Jan 2026.');
   });
 
   it('reads whose words', () => {
@@ -136,10 +218,120 @@ describe('whoseLayout', () => {
   });
 });
 
+describe('streamLayout', () => {
+  const fig = streamLayout(stream, 480);
+  const mid = 8 + (260 - 8 - 26) / 2;
+
+  it('keys a box for every month and band, marked where the band has entries', () => {
+    expect(fig.boxes.map((b) => b.key)).toEqual(['2026-09|you', '2026-09|Ada', '2026-10|you', '2026-10|Ada', '2026-11|you', '2026-11|Ada']);
+    expect(fig.boxes.filter((b) => b.mark).map((b) => b.mark)).toEqual(['2026-09|you', '2026-09|Ada', '2026-10|Ada', '2026-11|you']);
+    expect(fig.boxes[0]).toMatchObject({ series: 0, name: 'Sep 2026, You', label: 'Sep 2026, You: 4 entries' });
+  });
+
+  it('stacks each month about the middle line, the busiest filling the height', () => {
+    for (const month of stream.months) {
+      const col = fig.boxes.filter((b) => b.key.startsWith(month) && b.mark);
+      const top = col[0]!.y;
+      const bottom = col.at(-1)!.y + col.at(-1)!.h + 1;
+      expect((top + bottom) / 2).toBeCloseTo(mid);
+    }
+    expect(fig.boxes[0]!.y).toBeCloseTo(8);
+  });
+
+  it('names the bands in colour order for the legend', () => {
+    expect(fig.legend).toEqual(['You', 'Ada']);
+    expect(fig.summary).toBe('Entries each month, by speaker');
+  });
+});
+
+describe('comebackLayout', () => {
+  const fig = comebackLayout(comeback, 740);
+  const x = (day: string) => 8 + ((Date.parse(day) - Date.parse('2025-01-01')) / (365 * 86_400_000)) * 724;
+
+  it('draws each comeback as an arc over its quiet, oldest first, marked by its thread', () => {
+    expect(fig.boxes.map((b) => [b.key, b.mark, b.arc])).toEqual([
+      ['3|2025-02-01', '3', true],
+      ['7|2025-09-01', '7', true],
+    ]);
+    const garden = fig.boxes[1]!;
+    expect(garden.x).toBeCloseTo(x('2025-09-01'));
+    expect(garden.x + garden.w).toBeCloseTo(x('2025-11-30'));
+    expect(garden).toMatchObject({ name: 'Garden', label: 'Garden: came back on 30 Nov 2025 after 90 days of quiet' });
+  });
+
+  it('raises the longer quiet higher, the longest to the top', () => {
+    expect(fig.boxes[1]!.h).toBeGreaterThan(fig.boxes[0]!.h);
+    expect(fig.boxes[1]!.y).toBeCloseTo(10);
+    expect(fig.boxes[0]!.y + fig.boxes[0]!.h).toBeCloseTo(fig.rules[0]!.y1);
+  });
+
+  it('says when it shows only the newest, and draws an empty span without arcs', () => {
+    expect(comebackLayout({ ...comeback, count: 5 }, 740).summary).toBe('Threads that came back after 30 days or more of quiet, the newest 2 of 5');
+    const none = comebackLayout({ ...comeback, arcs: [], count: 0, groups: 0 }, 600);
+    expect(none.boxes).toEqual([]);
+    for (const l of none.labels) expect(Number.isFinite(l.x)).toBe(true);
+  });
+});
+
+describe('lifespanLayout', () => {
+  const fig = lifespanLayout(lifespan, 640);
+  const lines = fig.boxes.filter((b) => b.mark);
+  const dots = fig.boxes.filter((b) => !b.mark);
+
+  it('draws a line a thread, oldest at the top, marked by its id', () => {
+    expect(lines.map((b) => b.mark)).toEqual(['1', '2']);
+    expect(lines[1]!.y).toBeGreaterThan(lines[0]!.y);
+    expect(lines[0]!.w).toBeGreaterThan(lines[1]!.w);
+    expect(lines[1]!.w).toBeGreaterThan(0);
+    expect(lines[0]!.label).toBe('One: alive 2 months, 9 entries, 1 Jan 2026 to 2 Mar 2026');
+    expect(lines[1]!.label).toBe('Two: all in one day, 2 entries, 1 Feb 2026 to 1 Feb 2026');
+  });
+
+  it('draws the survival curve under the lines, falling from all of them', () => {
+    expect(fig.paths?.map((p) => p.key)).toEqual(['area', 'curve']);
+    expect(dots.map((b) => b.key)).toEqual(lifespan.survival.map((s) => `s${s.days}`));
+    expect(dots[0]!.y).toBeLessThan(dots.at(-1)!.y);
+    for (const d of dots) expect(d.y).toBeGreaterThan(lines[1]!.y + lines[1]!.h);
+    expect(dots[1]!.label).toBe('90% lived at least 1 day');
+    expect(fig.labels.map((l) => l.text)).toEqual(expect.arrayContaining(['100%', '0%', '1d', '1w', '1y']));
+  });
+
+  it('steps through the lines in order with the arrow keys', () => {
+    expect(fig.nav).toBe('rows');
+    expect(stepMark(fig, 0, 'down')).toBe(1);
+    expect(stepMark(fig, 0, 'right')).toBe(1);
+    expect(stepMark(fig, 1, 'down')).toBe(1);
+    expect(stepMark(fig, 1, 'up')).toBe(0);
+  });
+});
+
+describe('aloneLayout', () => {
+  const fig = aloneLayout(alone, 600);
+  const now = fig.rules[0]!.x1;
+
+  it('ends every bar at today, the longest quiet the widest and at the top', () => {
+    for (const b of fig.boxes) expect(b.x + b.w).toBeCloseTo(now);
+    expect(fig.boxes.map((b) => b.mark)).toEqual(alone.groups.map((g) => g.name));
+    expect(fig.boxes[0]!.w).toBeGreaterThan(fig.boxes[1]!.w);
+    expect(fig.boxes[2]!.w).toBe(3);
+    expect(fig.nav).toBe('rows');
+  });
+
+  it('labels each bar with its name, cut to fit, and its days', () => {
+    const text = fig.labels.map((l) => l.text);
+    expect(text).toEqual(expect.arrayContaining(['Today', 'Work', '300 days', '1 day', '0 days']));
+    expect(text.find((t) => t.startsWith('Old letters'))).toMatch(/…$/);
+    expect(fig.boxes[1]!.label).toBe('Work: no new entry for 1 day, since 27 Nov 2026');
+    expect(fig.boxes[2]!.label).toBe('Today: a new entry today');
+    expect(fig.summary).toBe('Folders by how long since their last entry');
+  });
+});
+
 describe('figureFor', () => {
-  it('draws the questions the tab lists, and nothing yet for the rest', () => {
-    expect(figureFor(clock({ '1:1': 1 }), 600)?.boxes).toHaveLength(168);
-    expect(figureFor({ key: 'alone', need: need(3, 2), by: 'project', groups: [] }, 600)).toBeNull();
+  it('draws every question', () => {
+    expect(figureFor(clock({ '1:1': 1 }), 600).boxes).toHaveLength(168);
+    expect(figureFor(stream, 600).legend).toHaveLength(2);
+    expect(figureFor({ ...alone, groups: [] }, 600).boxes).toEqual([]);
   });
 });
 
@@ -172,6 +364,12 @@ describe('moving between marks', () => {
     expect(go('r1c0', 'right')).toBe('r1c2');
     expect(go('r0c2', 'down')).toBe('r1c2');
     expect(go('r1c2', 'down')).toBe('r2c1');
+  });
+
+  it('steps over the figure by position unless it is a list', () => {
+    expect(stepMark({ boxes: grid }, at('r1c0'), 'right')).toBe(at('r1c2'));
+    expect(stepMark({ boxes: grid, nav: 'rows' }, at('r1c0'), 'right')).toBe(at('r1c2'));
+    expect(stepMark({ boxes: grid, nav: 'rows' }, at('r0c2'), 'down')).toBe(at('r1c0'));
   });
 
   it('stays put when there is nothing that way', () => {

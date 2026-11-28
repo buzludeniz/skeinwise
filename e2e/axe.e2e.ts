@@ -152,6 +152,19 @@ const WIDE: Screen[] = [
       await questions.getByRole('button', { name: 'Which days was I here?' }).click();
       await expect(questions.getByRole('group', { name: 'Entries on each day of the last year' })).toBeVisible();
       await scan('questions, days');
+      await questions.getByRole('button', { name: 'What rose and fell?' }).click();
+      await expect(questions.getByRole('group', { name: 'Entries each month, by source' })).toBeVisible();
+      await scan('questions, rose');
+      await questions.getByRole('button', { name: 'What came back?' }).click();
+      await questions.getByRole('radiogroup', { name: 'Comebacks of' }).getByRole('radio', { name: 'Projects' }).click();
+      await expect(questions.getByRole('group', { name: /^Projects that came back/ })).toBeVisible();
+      await scan('questions, back');
+      await questions.getByRole('button', { name: 'How long do ideas live?' }).click();
+      await expect(questions.getByRole('group', { name: /^How long each of / })).toBeVisible();
+      await scan('questions, lifespan');
+      await questions.getByRole('button', { name: 'What have I left alone?' }).click();
+      await expect(questions.getByRole('group', { name: 'Projects by how long since their last entry' })).toBeVisible();
+      await scan('questions, alone');
     },
   },
   simple('table builder', 'table', heading('Workbench')),

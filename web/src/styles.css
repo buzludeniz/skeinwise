@@ -2866,13 +2866,43 @@ svg rect.cell {
   border-radius: 3px;
 }
 
-svg rect.mark:focus {
+svg .mark:focus {
   outline: none;
 }
 
 svg rect.mark:focus-visible {
   stroke: var(--ink);
   stroke-width: 2;
+}
+
+/* A comeback's arc, and a survival curve with the area under it. */
+svg path.arc {
+  fill: none;
+  stroke-width: 2;
+  stroke-opacity: 0.7;
+}
+
+svg path.arc:hover,
+svg path.arc:focus-visible {
+  stroke-width: 3.5;
+  stroke-opacity: 1;
+}
+
+svg path.arc:focus-visible {
+  stroke: var(--ink);
+}
+
+svg path.curve {
+  fill: none;
+  stroke-width: 2;
+}
+
+.question > .segmented {
+  align-self: flex-start;
+}
+
+.compact .question-list {
+  flex-basis: 100%;
 }
 
 /* Stats. */
