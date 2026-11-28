@@ -21,6 +21,7 @@ import { findAgents, findSources, preview } from './found.ts';
 import type { AppLive } from './live.ts';
 import { appendDaily, createNote, NoteError, noteTitles, ownFile, saveEntry } from './notes.ts';
 import { paRoutes } from './pa.ts';
+import { projects } from './projects.ts';
 import { answerQuestion, isQuestionKey, questionEntries, type QuestionKey } from './questions.ts';
 import { sampleRows } from './questionSample.ts';
 import {
@@ -466,6 +467,8 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
       if (!found) throw new HttpError(404, 'No such hub');
       return found;
     }],
+    // Each live hub as a project card (./projects.ts), its months counted in the page's time zone.
+    ['GET', /^\/api\/projects$/, (req) => inZone(req.url.searchParams.get('tz'), (zone) => projects(store.db, { now: store.now(), zone }))],
     ['POST', /^\/api\/hubs\/(\d+)\/rename$/, async (req) => {
       const { name } = await req.json();
       return renameHub(store, id(req.params[0]), text(name, 'name', 200));
