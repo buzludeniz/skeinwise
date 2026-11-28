@@ -97,12 +97,19 @@ export function TimeList() {
             <ul>
               {years.rows.map((y) => (
                 <li key={y.year}>
-                  <button type="button" class="s6-year" aria-expanded={isOpen(y)} onClick={() => fold(y)}>
+                  {/* The names say in words what the row shows: "2026, 256 entries", "November 2026, 1 entry". A year
+                      takes a label, as a hidden comma would read with a space before it; the label holds its visible
+                      text, "2026 256", word for word. */}
+                  <button
+                    type="button"
+                    class="s6-year"
+                    aria-label={`${y.year}, ${plural(y.count, 'entry', 'entries')}`}
+                    aria-expanded={isOpen(y)}
+                    onClick={() => fold(y)}
+                  >
                     <ChevronRight size={14} aria-hidden="true" />
-                    <span class="s6-name">{y.year}</span>
-                    <span class="sr-only">, </span>
+                    <span class="s6-name">{y.year}</span>{' '}
                     <span class="s6-count">{fmtNum(y.count)}</span>
-                    <span class="sr-only"> {y.count === 1 ? 'entry' : 'entries'}</span>
                   </button>
                   {isOpen(y) && (
                     <ul class="s6-months">
