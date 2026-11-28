@@ -73,7 +73,8 @@ export const LINE_MAKERS: Record<LineKind, LineMaker> = {
 /** The Guide's "Made by" words for each maker. */
 export const MAKER_WORDS: Record<LineMaker, string> = {
   record: 'Your record',
-  you: 'You',
+  // Not the bare pronoun, which was a screen's old name (test/web/names.test.ts); the links are made in your notes.
+  you: 'Your notes',
   organiser: 'The organiser',
   view: 'The view',
 };

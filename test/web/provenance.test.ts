@@ -89,7 +89,7 @@ describe('who makes each line', () => {
     expect(LINE_MAKERS.crossLink).toBe('organiser');
     expect(LINE_MAKERS.hubSpoke).toBe('organiser');
     expect(MAKER_WORDS[LINE_MAKERS.threadLine]).toBe('Your record');
-    expect(MAKER_WORDS[LINE_MAKERS.noteLink]).toBe('You');
+    expect(MAKER_WORDS[LINE_MAKERS.noteLink]).toBe('Your notes');
     expect(MAKER_WORDS[LINE_MAKERS.crossLink]).toBe('The organiser');
   });
 

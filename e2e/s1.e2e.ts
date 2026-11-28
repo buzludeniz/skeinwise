@@ -112,7 +112,7 @@ test('the Guide says who makes each line, with a swatch for each line the brain 
   for (const [line, maker] of [
     ['Thread line', 'Your record'],
     ['Cross link', 'The organiser'],
-    ['Note link', 'You'],
+    ['Note link', 'Your notes'],
     ['Hub spoke', 'The organiser'],
   ] as const) {
     // "Made by" is read out to a screen reader and shown once as the column's head.
