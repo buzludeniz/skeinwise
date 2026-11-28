@@ -11,8 +11,12 @@ import type { LayoutPoint } from '../layout.ts';
 export interface Guides {
   /** Line segments as pairs of points, [x0, y0, z0, x1, y1, z1, …], in the layout's own units. */
   lines: Float32Array;
-  /** Short labels (a year, an hour, a weekday) and where each sits in the layout's space. */
-  labels: { text: string; at: [number, number, number] }[];
+  /**
+   * Short labels (a year, an hour, a weekday) and where each sits in the layout's space. `hidden` keeps a label out of
+   * the accessibility tree, for marks that only make sense seen, such as a row of month initials; the Place line says
+   * in words what they mark.
+   */
+  labels: { text: string; at: [number, number, number]; hidden?: boolean }[];
 }
 
 /** How the camera first looks at a time layout. The scene fits the distance to the points and the guides. */
