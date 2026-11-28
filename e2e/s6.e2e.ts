@@ -35,6 +35,19 @@ async function openBrain(page: Page): Promise<string[]> {
   return errors;
 }
 
+/**
+ * Loads the brain again in the same tab, so its sessionStorage stays. The page takes the token out of the address, so
+ * going to the seed view's address from it would only change the hash: the stop on a blank page makes it a new load.
+ */
+async function reopenBrain(page: Page): Promise<void> {
+  await page.goto('about:blank');
+  await page.goto(`/?seedview=brain#token=${token()}`);
+  // The time list shows once the record is in, and the organiser's answer comes with it: the card has decided.
+  await expect(timeToggle(page)).toBeVisible();
+}
+
+const timeToggle = (page: Page) => page.locator('.s6-time').getByRole('button', { name: 'Time', exact: true });
+
 /** axe over one part of the page, at axe.e2e.ts's bar: no serious or critical WCAG 2.0/2.1 A or AA finding. */
 async function noSeriousFinding(page: Page, selector: string): Promise<void> {
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).include(selector).analyze();
@@ -97,12 +110,11 @@ test('the card offers a first run on a fresh record, and closing it holds until 
   await card(page).getByRole('button', { name: 'Hide this step' }).click();
   await expect(card(page)).toBeHidden();
   // Closed for this tab's session: a reload keeps it away.
-  await openBrain(page);
-  await expect(page.locator('.brain-top')).toBeVisible();
+  await reopenBrain(page);
   await expect(card(page)).toBeHidden();
   // The step changes (the record is organised after all), and the card is back with it.
   await page.unroute(ORGANISER);
-  await openBrain(page);
+  await reopenBrain(page);
   await expect(card(page).getByRole('button', { name: /^Review \d+ changes?$/ })).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -113,7 +125,7 @@ test('a month in the time list lights its points, and a second press clears them
   const month = year.months[0]!;
   const errors = await openBrain(page);
 
-  const toggle = page.getByRole('button', { name: 'Time', exact: true });
+  const toggle = timeToggle(page);
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await toggle.click();
   const list = page.getByRole('group', { name: 'Entries by month' });
