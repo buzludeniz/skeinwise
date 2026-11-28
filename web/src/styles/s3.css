@@ -1,0 +1,171 @@
+/* The AI's status at the foot of the rail, and the work drawer it opens (ui/Rail.tsx, ui/WorkDrawer.tsx). Theme
+   tokens only; test/web/work.test.ts checks the text and bar pairings in every theme. */
+
+/* The status button, under "Woven from N entries". */
+.rail-work {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-top: 4px;
+  padding: 6px 2px 5px;
+  border-radius: var(--radius-small);
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.rail-work:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+.rail-work[aria-expanded='true'] {
+  background: var(--accent-wash);
+  color: var(--ink);
+}
+.rail-work.active {
+  color: var(--ink);
+}
+.rail-work.active svg {
+  color: var(--accent);
+}
+
+/* The drawer, over the right edge and above a side panel. */
+.work-drawer {
+  position: fixed;
+  top: var(--gap);
+  right: var(--gap);
+  bottom: var(--gap);
+  width: min(var(--side), calc(100vw - var(--rail) - 2 * var(--gap)));
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  z-index: 25;
+  animation: slide-in 0.18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .work-drawer {
+    animation: none;
+  }
+}
+
+.work-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.work-title {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.work-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 18px 18px;
+}
+.work-now {
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+
+.work-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.work-row {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+}
+.work-row.running {
+  border-color: var(--accent);
+}
+.work-row p {
+  margin: 0;
+}
+.work-row-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.work-task {
+  font-weight: 600;
+}
+.work-status {
+  font-size: var(--text-small);
+  color: var(--ink-soft);
+}
+.work-status.s-running {
+  color: var(--accent);
+  font-weight: 600;
+}
+.work-status.s-failed {
+  color: var(--ink);
+  font-weight: 600;
+}
+.work-soft {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+.work-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin-top: 4px;
+}
+
+/* The bars: a run's requests answered, and the remote model's tokens against the cap. */
+.work-bar {
+  height: 6px;
+  margin: 8px 0 6px;
+  border-radius: 3px;
+  background: var(--ground);
+  overflow: hidden;
+}
+.work-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.work-foot {
+  padding: 12px 18px 14px;
+  border-top: 1px solid var(--line);
+}
+.work-foot-title {
+  margin: 0 0 8px;
+  font-size: var(--text);
+  font-weight: 600;
+}
+.work-meter-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 6px 0 0;
+  font-size: var(--text-small);
+  color: var(--ink-soft);
+}
+.work-figure {
+  color: var(--ink);
+  text-align: right;
+}
+.work-note {
+  margin-top: 8px;
+}
