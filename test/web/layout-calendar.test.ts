@@ -74,6 +74,8 @@ describe('the calendar layout, as every time layout', () => {
     // One band: its outline (4 segments) and 11 month lines, six numbers a segment; its year and 12 month initials.
     expect(oneGuides.lines.length).toBe((4 + 11) * 6);
     expect(oneGuides.labels.map((l) => l.text)).toEqual(['2026', 'J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']);
+    // The month initials are for the eye alone: a screen reader skips them and reads the year.
+    expect(oneGuides.labels.map((l) => l.hidden === true)).toEqual([false, ...Array<boolean>(12).fill(true)]);
 
     const day = Array.from({ length: 40 }, (_, i) => pt(i + 1, Date.UTC(2026, 10, 28, 8) + i * 60_000));
     const pos = calendar.place(day, UTC);

@@ -217,12 +217,13 @@ function guides(points: readonly LayoutPoint[], clock: LocalClock): Guides {
   }
   const front = frame.bands[0];
   if (front) {
-    // The month initials along the front band, each centred on the weeks its month spans.
+    // The month initials along the front band, each centred on the weeks its month spans. A screen reader skips them:
+    // twelve letters say nothing heard, and the reading line says the weeks run left to right.
     const months = monthColumns(front.to);
     const lastCol = (m: number) => cellOf(Date.UTC(front.to, m + 1, 1) / DAY - 1).col;
     for (let m = 0; m < 12; m++) {
       const x = LEFT + ((months[m]! + lastCol(m) + 1) / 2) * CELL;
-      labels.push({ text: MONTH_INITIALS[m]!, at: [x, 0, front.front + LABEL_ROW * 0.6] });
+      labels.push({ text: MONTH_INITIALS[m]!, at: [x, 0, front.front + LABEL_ROW * 0.6], hidden: true });
     }
   }
   if (frame.undatedZ !== null) labels.push({ text: 'Undated', at: [LABEL_X, 0, frame.undatedZ] });
