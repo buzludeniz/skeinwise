@@ -1202,6 +1202,13 @@ code {
   display: none;
 }
 
+.legend-hulls {
+  flex: none;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+}
+
 .legend-sample {
   margin-left: auto;
   font-size: 13px;

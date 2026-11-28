@@ -104,7 +104,7 @@ export function useBrainScene(host: RefObject<HTMLDivElement | null>, mode: Scen
   }, [scene, model]);
 
   useEffect(() => {
-    if (scene && opts) scene.setOptions({ pointSize: opts.pointSize, lineDensity: opts.lineDensity, labels: opts.labels, turning: opts.turning });
+    if (scene && opts) scene.setOptions({ pointSize: opts.pointSize, lineDensity: opts.lineDensity, labels: opts.labels, turning: opts.turning, hulls: opts.hulls });
   }, [scene, opts]);
 
   useEffect(() => {

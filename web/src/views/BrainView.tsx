@@ -352,6 +352,7 @@ function Legend() {
   const layout = useApp((s) => s.layout);
   const isolate = useApp((s) => s.isolate);
   const compact = useApp((s) => s.compact);
+  const hulls = useApp((s) => s.config?.brain.hulls ?? true);
   const brain = useBrainModel();
   const model = brain?.legend ?? null;
   const [more, setMore] = useState(false);
@@ -392,6 +393,12 @@ function Legend() {
           </li>
         )}
       </ul>
+      {/* The soft hulls round each group (brain/hulls.ts), drawn only in the clusters layout. */}
+      {layout === 'clusters' && (
+        <span class="legend-hulls">
+          <Switch label="Outlines" checked={hulls} onChange={(on) => void saveConfig({ brain: { hulls: on } })} />
+        </span>
+      )}
       {sampled && (
         <span class="legend-sample" title="The brain draws a sample spread over time so it stays quick. Search, Threads and the Timeline still cover every entry.">
           Showing a sample: {fmtNum(brain.data.points.length)} of {fmtNum(brain.total)}
