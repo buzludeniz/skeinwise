@@ -5,6 +5,45 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's note
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-11-29
+
+The MCP tools of 1.1 and the UI revamp.
+
+### Added
+
+- **Agents in the window.** Six MCP tools move the open app: `show_in_brain`, `highlight`, `open_entry`, `open_hub`,
+  `set_layout` and the new `open_question`. Each move carries a caption with the agent's name, its one-line reason,
+  chips for what it showed, Back and Close. Your own click, key or scroll ends the agent's turn, and nothing it sets
+  is saved as yours.
+- **Questions.** Seven plain questions about the record, answered with charts: rises and falls, comebacks, lifelines
+  and quiet bars. Answers glide from one to the next, a record too new to answer shows sample data, and each question
+  opens by name from the command bar and the Views page.
+- **Provenance you can see.** What a run added (a layer, a hub's sections, the reader's hubs line) carries a band and
+  a mark, a hub says whether its name is yours, and the Guide's swatches say who made each part.
+- **Project cards.** Each live hub is a card with the same fields in the same order: entries, first and last, a
+  twelve-month sparkline, sources, open ends and the run that made it. Compare sets two to four side by side on one
+  scale, and Rests on lights the hub's entries in the brain.
+- **Soft outlines** round each group in the Clusters layout, with an Outlines switch in the legend.
+- **The AI's status** at the foot of the rail. It opens a drawer of the runs and this month's tokens.
+- **The folder map.** A Map switch in Threads shows each folder as a box sized by its entries, with its count and a
+  badge: new, active, quiet or left alone. A box filters Threads to its folder.
+- **A hub's versions.** A hub that later runs refreshed carries a slider under its band. An earlier version reads
+  read only and says in words what the next run let go; Back to now returns.
+- **The next step** on the brain's canvas: one sentence and one button for the thing worth doing next (organise the
+  record, or review the changes waiting). Closed, it stays away until the step changes.
+- **The time list,** docked on the brain's canvas: the record's years and months. A month lights its points, and a
+  second press clears them.
+- **The mini-brain.** On every view but Brain, a small sketch of the record's clusters over "Woven from" opens the
+  Brain.
+
+### Changed
+
+- **The rail has three tiers:** the places (Brain, Threads, Questions), the verbs (Write, Add), and More, which folds
+  the rest away. Keys 1 to 3 open the places, and 4 to 9 More's first six.
+- **A lit view reads as lit.** What is lit stands out further, and the chip says what is lit, with Clear. When the
+  legend shows one group alone, the same place says so, with Show all.
+- **The legend says who makes the lines.**
+
 ## [1.0.0] - 2026-11-27
 
 ### Added
@@ -89,7 +128,8 @@ The record and the command line.
 - Dedupe and versions: importing again skips what is already in the record, and changed text becomes a new version.
 - Full-text search, the `skeinwise` command and an invented demo record.
 
-[Unreleased]: https://github.com/buzludeniz/skeinwise/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/buzludeniz/skeinwise/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/buzludeniz/skeinwise/compare/v1.0.0...v1.1.2
 [1.0.0]: https://github.com/buzludeniz/skeinwise/compare/v0.3.0...v1.0.0
 [1.0.0-rc.1]: https://www.npmjs.com/package/skeinwise/v/1.0.0-rc.1
 [0.3.0]: https://github.com/buzludeniz/skeinwise/compare/v0.2.0...v0.3.0
