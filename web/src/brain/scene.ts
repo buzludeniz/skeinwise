@@ -20,6 +20,7 @@ import {
 } from 'three';
 import { brainOutline, hash01, layoutFor, ringGuides, stripLayout, type Layout, type LayoutPoint } from '../layout.ts';
 import { hexToRgb } from '../themes.ts';
+import { frameOf } from './frame.ts';
 import type { SceneInput } from './input.ts';
 import { nearestPoint } from './pick.ts';
 
@@ -557,6 +558,19 @@ export class BrainScene {
     for (const m of [this.threadMat, this.linkMat, this.crossMat, this.spokeMat]) m.uniforms.uAnyLit!.value = this.anyLit ? 1 : 0;
     this.buildLineLit();
     this.syncLabels();
+    this.dirty = true;
+  }
+
+  /** Frames the lit points from the angle the camera has now (frame.ts); nothing when none is lit, or in the strip. */
+  frameLit(): void {
+    if (this.mode === 'strip' || !this.input || !this.anyLit) return;
+    const f = frameOf(this.layoutOf(this.layout), this.lit, FOV, this.width / this.height);
+    if (!f) return;
+    const goal = { yaw: this.orbit.yaw, pitch: this.orbit.pitch, dist: f.dist, target: new Vector3(...f.target) };
+    if (this.reducedMotion) {
+      this.orbit = goal;
+      this.goal = null;
+    } else this.goal = goal;
     this.dirty = true;
   }
 

@@ -53,7 +53,7 @@ export interface SetLayout {
   grouping?: Grouping;
 }
 
-/** Lights up the points matching a search, or these entries, and dims the rest, without moving the view. Neither clears it. */
+/** Lights up the points matching a search, or these entries, in the brain, without moving its camera. Neither clears it. */
 export interface Highlight {
   type: 'highlight';
   query?: string;
@@ -260,7 +260,7 @@ export const WINDOW_TOOLS: Tool<WindowCtx>[] = [
   {
     name: 'highlight',
     title: 'Highlight',
-    description: 'Light up the points matching a search, or these entries, and dim the rest, without moving the view. Call it with neither to clear.',
+    description: 'Light up the points matching a search, or these entries, and dim the rest in the brain view, without moving its camera or closing what is open. Call it with neither to clear.',
     inputSchema: { type: 'object', properties: { query: { type: 'string', maxLength: MAX_QUERY }, entry_ids: ids('Entries to light up.'), reason: REASON } },
     readOnly: true,
     run: (ctx, a) => {

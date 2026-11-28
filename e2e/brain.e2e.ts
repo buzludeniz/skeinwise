@@ -9,6 +9,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { type BrainData, type BrainPoint, packBrain } from '../src/server/queries.ts';
 import type { EntryLines } from '../src/server/organiser.ts';
 import { THEMES } from '../web/src/themes.ts';
+import { quietAgents } from './agents.ts';
 import { runFolder } from './run.ts';
 
 const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').trim();
@@ -357,6 +358,8 @@ for (const theme of THEMES) {
 
       test('a focused label, a hub card, an entry card and the lit chip have no serious or critical finding', async ({ page }) => {
         await showTheme(page, theme.key);
+        // The server's agent stream stays open, and each scan waits for an idle network first (e2e/agents.ts).
+        await quietAgents(page);
         const errors = await openBrain(page);
         const fails: string[] = [];
         // The biggest hub's label. A compact window labels hubs only, so the entry card is reached through the hub's.

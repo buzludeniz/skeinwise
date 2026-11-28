@@ -1,6 +1,7 @@
 // The app's state in one small store. Components read slices of it with useApp(); actions.ts changes it.
 
 import { useEffect, useReducer, useRef } from 'preact/hooks';
+import type { Driven } from './agentWindow.ts';
 import type { ColourGrouping } from './groups.ts';
 import type { Layout } from './layout.ts';
 import type { BrainData, Config, OrganiseJob, OrganiserState, QuestionKey, Status, StreamBy } from './types.ts';
@@ -72,6 +73,10 @@ export interface AppState {
   compact: boolean;
   /** Bumped when the record changes, so views refetch. */
   revision: number;
+  /** An agent's last move of the view, captioned until Back or Close (agentWindow.ts). */
+  driven: Driven | null;
+  /** Set when an agent asks for its lit points to be framed; the brain frames them once it can, and clears it. */
+  frameLit: boolean;
 }
 
 export const initialState: AppState = {
@@ -102,6 +107,8 @@ export const initialState: AppState = {
   clip: false,
   compact: false,
   revision: 0,
+  driven: null,
+  frameLit: false,
 };
 
 let state: AppState = initialState;

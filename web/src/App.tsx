@@ -3,10 +3,12 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { Lock as LockIcon, Undo2, X } from 'lucide-preact';
 import { closePanel, dismissToast, go, message, openCommand, toast, undo, unlock } from './actions.ts';
+import { followAgents } from './agentWindow.ts';
 import { pickFiles } from './files.ts';
 import { AssistantView, ReminderBar } from './pa/index.ts';
 import { setState, getState, useApp } from './store.ts';
 import { mix, theme, themeVars } from './themes.ts';
+import { AgentCaption } from './ui/AgentCaption.tsx';
 import { AppMenu } from './ui/AppMenu.tsx';
 import { CommandBar } from './ui/CommandBar.tsx';
 import { Button, Logo } from './ui/common.tsx';
@@ -201,6 +203,9 @@ export function App() {
   const firstRun = useApp((s) => s.firstRun);
   const panelOpen = useApp((s) => s.panel !== null);
   const clip = useApp((s) => s.clip);
+  const driven = useApp((s) => s.driven !== null);
+  // Once the record is open, the page follows the agents' window messages; locking pauses it (agentWindow.ts).
+  useEffect(() => (ready && !fatal ? followAgents() : undefined), [ready, fatal]);
 
   if (fatal) return <Fatal text={fatal} />;
   if (!ready)
@@ -215,7 +220,8 @@ export function App() {
   return (
     <div class={`app${compact ? ' compact' : ''}${panelOpen ? ' panel-open' : ''}${clip ? ' clip' : ''}`}>
       {!compact && <Rail />}
-      <main class="main" id="main">
+      <main class={`main${driven ? ' driven' : ''}`} id="main">
+        <AgentCaption />
         <MainView />
         {editor && <Editor id={editor.id} title={editor.title} />}
       </main>

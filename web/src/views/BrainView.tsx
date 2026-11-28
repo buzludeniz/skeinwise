@@ -35,6 +35,8 @@ export function BrainView() {
   const brain = useApp((s) => s.brain);
   const layout = useApp((s) => s.layout);
   const lit = useApp((s) => s.lit);
+  // An agent's caption says what is lit, so the lit chip waits until it closes (agentWindow.ts).
+  const driven = useApp((s) => s.driven !== null);
   const compact = useApp((s) => s.compact);
   const clip = useApp((s) => s.clip);
   const [settings, setSettings] = useState(false);
@@ -142,7 +144,7 @@ export function BrainView() {
       )}
 
       <div class="brain-top">
-        {lit && (
+        {lit && !driven && (
           <div class="lit-chip" role="status">
             <span>
               {lit.label} · {plural(lit.ids.size, 'entry', 'entries')}

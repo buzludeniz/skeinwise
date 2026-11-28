@@ -1,11 +1,13 @@
 // One pass through the app on a demo record: first run, the brain, search, the reader and the main views. Then the
 // screens from the keyboard: focus into a side panel and back, and the rows of tabs. Then an agent's request waiting for
-// a yes in Settings, and the brain's motion, which stops when the system asks for less.
+// a yes in Settings, an agent moving the view under its caption, and the brain's motion, which stops when the system asks
+// for less.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { fileRequest } from '../src/mcp/requests.ts';
+import { fakeAgent } from './agents.ts';
 import { runFolder } from './run.ts';
 
 const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').trim();
@@ -463,6 +465,51 @@ test("waits for a yes before an agent's request changes anything, and shows its 
   await expect(page.locator('.toast').last()).toContainText('Refused: Leave out thread 1');
   await expect(card.getByText('Nothing else waits for your yes.')).toBeVisible();
   await expect(card.getByRole('heading', { name: 'Waiting for your yes' })).toBeFocused();
+});
+
+test("follows an agent that moves the view, shows its line as text, and Back puts the view as it was", async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const headers = { 'X-Skeinwise-Token': token() };
+  const { hubs } = (await (await page.request.get('/api/brain', { headers })).json()) as { hubs: { id: number; name: string }[] };
+  const { hits } = (await (await page.request.get('/api/search?q=sqlite', { headers })).json()) as { hits: { id: number }[] };
+  const hub = hubs[0]!;
+
+  const say = await fakeAgent(page);
+  const rail = await openRecord(page);
+  await rail.getByRole('button', { name: 'Threads' }).click();
+  await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible();
+
+  // The agent lights an entry and a hub in the brain, in its own words, which show as the words they are.
+  say({ type: 'show_in_brain', entryIds: [hits[0]!.id], hubIds: [hub.id], reason: '<b>Garden</b> notes' });
+  const caption = page.getByRole('region', { name: 'What the agent is showing' });
+  await expect(caption.getByText('<b>Garden</b> notes', { exact: true })).toBeVisible();
+  await expect(caption.locator('b')).toHaveCount(0);
+  await expect(caption.getByText('Driven by Test agent')).toBeVisible();
+  await expect(caption.getByRole('list', { name: 'Shown' }).getByRole('listitem').first()).toHaveText(hub.name);
+  await expect(rail.getByRole('button', { name: 'Brain' })).toHaveAttribute('aria-current', 'page');
+  // The view starts under the caption, not behind it.
+  const bar = (await caption.boundingBox())!;
+  expect((await page.locator('.main > .view').boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+
+  // The person's own key ends the agent's turn; the caption stays until Back or Close.
+  await page.keyboard.press('Shift');
+  await expect(caption.getByText('Driven by Test agent')).toBeHidden();
+  await expect(caption.getByText('<b>Garden</b> notes', { exact: true })).toBeVisible();
+  await caption.getByRole('button', { name: 'Back' }).click();
+  await expect(caption).toBeHidden();
+  await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible();
+
+  // An agent can open a question in the Workbench too; Close keeps the view and drops the caption.
+  say({ type: 'open_question', question: 'rose' });
+  const panel = page.getByRole('tabpanel', { name: 'Questions' });
+  await expect(panel.getByRole('heading', { name: 'What rose and fell?', level: 2 })).toBeVisible();
+  await expect(caption.getByText('Asking What rose and fell?')).toBeVisible();
+  await caption.getByRole('button', { name: 'Close the caption' }).click();
+  await expect(caption).toBeHidden();
+  await expect(panel.getByRole('heading', { name: 'What rose and fell?', level: 2 })).toBeVisible();
+
+  expect(errors).toEqual([]);
 });
 
 /** Two pictures of the brain a second apart, once it has settled, in the Brain layout: Clusters lies flat and never

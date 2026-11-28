@@ -258,6 +258,49 @@ Every tool call, served or refused, adds one line to `mcp-log.jsonl` in the reco
 Past 2 MB the log moves to `mcp-log.1.jsonl`, replacing the one before. If the log can't be written, the call sends
 no result. `skeinwise mcp log` lists the last calls.
 
+## The window tools
+
+A second server, `skeinwise mcp --window`, lets an agent move the Skeinwise app's view while you watch: show what it
+found in the brain, open an entry, a hub or a question. It reads nothing from your record beyond checking that the ids
+it is given exist, and it changes nothing in it.
+
+Set it up beside the memory server, with the same token:
+
+```bash
+claude mcp add --scope user skeinwise-window -e SKEINWISE_AGENT_TOKEN=swa_… -- skeinwise mcp --window
+```
+
+In a JSON config it is one more entry under `mcpServers`, with `"args": ["mcp", "--window"]`. The app has to be running
+(`skeinwise serve`). It is looked for on port 7319; give another with `--port <n>`. The server reaches it at
+`127.0.0.1` with the install token in the record folder, so it moves only the app serving that record.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `show_in_brain` | Switches to the brain and frames these entries and hubs, lit up. A hub lights its entries. | `entry_ids`, `hub_ids` (up to 500 each) |
+| `open_entry` | Opens one entry in the reader. | `entry_id` |
+| `open_hub` | Opens a hub's panel. | `hub_id` |
+| `set_layout` | Switches the brain's layout (`brain`, `rings`, `clusters`) and what colours the points (`project`, `folder`, `source`, `speaker`). | `layout`; `grouping` |
+| `highlight` | Lights up the entries a search finds, or these ones, and dims the rest, in the brain. The camera stays where it is and an open panel stays open. With neither, it clears the light. | `query` (up to 200 characters), `entry_ids` |
+| `open_question` | Opens one of Workbench's questions as a chart. | `question`: `when`, `days`, `rose`, `back`, `lifespan`, `alone` or `whose` |
+
+Every tool also takes a `reason`: one short line (140 characters at most) the app shows over the view, such as "The 14
+notes that mention the garden". Without one the app writes its own.
+
+What you see in the app:
+
+- **A caption** over the view names the agent ("Driven by claude-code") and shows its line, with chips for what it
+  showed. The line is shown as plain text, whatever it holds.
+- **Back** puts the view as it was before the agent's first move, however many moves it made since. **Close** keeps the
+  view and drops the caption.
+- **Your own input takes the view back.** A click, a key or a scroll ends the agent's turn: the caption stays, without
+  the "Driven by" chip, until you close it. The agent's next call moves the view again.
+- **Nothing the agent does is saved** as your setting: a layout or colouring it picks lasts until you change it or go
+  Back.
+
+Every call checks the token, as the memory tools do, so a deny or the lock stops it. While the app is locked it
+follows no agent. An id the record doesn't show (`There is no entry 12 in the record.`), a hub that is gone, or an
+app that isn't running comes back to the agent as an error.
+
 ## Protocol
 
 The server speaks MCP's stdio transport, one JSON-RPC message per line. It accepts protocol 2026-07-28, where each

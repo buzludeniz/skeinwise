@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { openEntry, openPanel } from '../actions.ts';
-import { useApp } from '../store.ts';
+import { getState, setState, useApp } from '../store.ts';
 import { mix, palette, theme } from '../themes.ts';
 import { type BrainModel, buildModel, litValues } from './input.ts';
 import type { BrainScene, Hover, SceneMode } from './scene.ts';
@@ -118,6 +118,12 @@ export function useBrainScene(host: RefObject<HTMLDivElement | null>, mode: Scen
     const ids = spanLit ?? lit?.ids ?? null;
     const group = isolate === null ? null : model.legend.findIndex((g) => g.label === isolate);
     scene.setLit(litValues(model, ids, group === null || group < 0 ? null : group));
+    // An agent's show_in_brain asks once for what it lit to be framed (agentWindow.ts): here, once the brain's scene has
+    // it. The timeline's strip leaves the ask to the brain.
+    if (mode === 'full' && getState().frameLit) {
+      scene.frameLit();
+      setState({ frameLit: false });
+    }
   }, [scene, model, lit, isolate, spanLit]);
 
   useEffect(() => {

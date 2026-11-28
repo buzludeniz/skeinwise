@@ -3586,3 +3586,73 @@ svg path.curve {
 .model-answer .band {
   margin: 0;
 }
+
+/* The caption bar while an agent moves the view (AgentCaption.tsx): a strip across the top of the main area, and the
+   view starts under it rather than behind it. */
+.main {
+  --caption-h: 0px;
+}
+
+.main.driven {
+  --caption-h: 46px;
+}
+
+.main.driven > .view {
+  top: var(--caption-h);
+}
+
+.agent-caption {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--caption-h);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 0 16px;
+  background: var(--accent-wash);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  font-size: 13px;
+}
+
+.agent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  color: var(--ink);
+  white-space: nowrap;
+  flex: none;
+}
+
+.agent-caption-text {
+  margin: 0;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-caption-chips {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+  overflow: hidden;
+  flex: 0 1 auto;
+}
+
+.agent-caption-chips .chip {
+  padding: 2px 9px;
+}
+
+.compact .agent-caption-chips {
+  display: none;
+}

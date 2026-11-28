@@ -6,13 +6,15 @@
 // The page sees a theme other than the record's, and the lock and error screens, through its own rewritten
 // /api/settings and /api/status answers, so the theme and the lock on the server, which the smoke test's pictures
 // depend on, never change. The one write is the first run's "Set it up", which saves the chosen agents: none, since the
-// scan folder is empty.
+// scan folder is empty. The page's agent stream is the test's own (e2e/agents.ts): the server's stays open, and a scan
+// waits for an idle network first.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect as baseExpect, type Locator, type Page, type TestInfo, test } from '@playwright/test';
 import { THEMES } from '../web/src/themes.ts';
+import { agentSaysOnce, quietAgents } from './agents.ts';
 import { runFolder } from './run.ts';
 
 // Every screen first loads the whole record. On a busy machine, or from a server still warming up for the first tests,
@@ -93,6 +95,19 @@ const VIEWS: Screen = {
       await expect(views.getByRole('region', { name: `View: ${title}` }).getByRole(part).first()).toBeVisible();
       await scan(`views, ${title}`);
     }
+  },
+};
+
+/** The caption bar while an agent moves the view, over the brain it moved to. */
+const AGENT_CAPTION: Screen = {
+  name: 'agent caption',
+  run: async (page, scan) => {
+    await agentSaysOnce(page, { type: 'set_layout', layout: 'rings', grouping: 'project', reason: 'Your projects, ring by ring' });
+    await open(page, 'threads');
+    const caption = page.getByRole('region', { name: 'What the agent is showing' });
+    await expect(caption.getByText('Driven by Test agent')).toBeVisible();
+    await expect(canvas(page)).toBeVisible();
+    await scan('agent caption');
   },
 };
 
@@ -230,6 +245,7 @@ const WIDE: Screen[] = [
     },
   },
   COMMAND_BAR,
+  AGENT_CAPTION,
   {
     name: 'locked',
     run: async (page, scan) => {
@@ -273,6 +289,7 @@ const COMPACT: Screen[] = [
   simple('add', 'add', panel('Add')),
   simple('settings', 'settings', (page) => page.getByRole('dialog', { name: 'Settings' })),
   COMMAND_BAR,
+  AGENT_CAPTION,
 ];
 
 /** Tells this page the record has too little to answer question `key`, while its sample answers as usual. */
@@ -326,6 +343,8 @@ for (const theme of THEMES) {
       // No transitions half-way through (a fading colour isn't the colour shown), and a brain that holds still.
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await showTheme(page, theme.key);
+      // No agent speaks, and the page's stream ends as it opens, so the scans' wait for an idle network can end.
+      await quietAgents(page);
     });
 
     for (const screen of WIDE) test(screen.name, async ({ page }, info) => check(page, info, screen));
