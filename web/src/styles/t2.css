@@ -1,0 +1,9 @@
+/* The brain's Layout bar on a phone (views/BrainView.tsx). With Week clock it holds five layouts, and at the usual
+   11 pixels a side the five run past a 390-pixel screen beside the How to read this button (t1.css), so the last one
+   scrolls out of sight. In compact each layout's button takes 8 pixels a side; e2e/t2.e2e.ts checks every one fits.
+   Spacing only, no colour changes, so no new text pairing. */
+
+.compact .brain-layouts .segmented button {
+  padding-left: 8px;
+  padding-right: 8px;
+}
