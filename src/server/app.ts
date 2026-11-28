@@ -18,6 +18,7 @@ import { backup } from './backup.ts';
 import { cellEntries, parseFilter, tableCounts, type TableProp, tides, timelineBuckets } from './buckets.ts';
 import { CliOnly, ConfigError, readConfig, TABLE_PROPS, writeConfig } from './config.ts';
 import { findAgents, findSources, preview } from './found.ts';
+import { hubVersions } from './hub-versions.ts';
 import type { AppLive } from './live.ts';
 import { appendDaily, createNote, NoteError, noteTitles, ownFile, saveEntry } from './notes.ts';
 import { paRoutes } from './pa.ts';
@@ -469,6 +470,12 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
     }],
     // Each live hub as a project card (./projects.ts), its months counted in the page's time zone.
     ['GET', /^\/api\/projects$/, (req) => inZone(req.url.searchParams.get('tz'), (zone) => projects(store.db, { now: store.now(), zone }))],
+    // A live hub's versions, oldest first, for the hub panel's version slider (src/server/hub-versions.ts).
+    ['GET', /^\/api\/hubs\/(\d+)\/versions$/, (req) => {
+      const versions = hubVersions(store.db, id(req.params[0]));
+      if (!versions) throw new HttpError(404, 'No such hub');
+      return { versions };
+    }],
     ['POST', /^\/api\/hubs\/(\d+)\/rename$/, async (req) => {
       const { name } = await req.json();
       return renameHub(store, id(req.params[0]), text(name, 'name', 200));
