@@ -2,9 +2,11 @@
 // with how full its cell is. The shared rules every time layout keeps, then the clock's own.
 
 import { describe, expect, it } from 'vitest';
+import { LAYOUTS } from '../../src/server/config.ts';
 import { LocalClock } from '../../src/server/questions.ts';
 import { CLOCK_INNER, CLOCK_OUTER, CLOCK_PLACE, CLOCK_TOP, clock } from '../../web/src/layouts/clock.ts';
-import { type LayoutPoint, rng } from '../../web/src/layout.ts';
+import { isTimeKey, TIME_LAYOUTS } from '../../web/src/layouts/index.ts';
+import { layoutFor, type LayoutPoint, rng } from '../../web/src/layout.ts';
 
 const RING = (CLOCK_OUTER - CLOCK_INNER) / 7;
 const UTC = new LocalClock('UTC');
@@ -260,5 +262,13 @@ describe('the week clock, as a clock', () => {
     expect(clock.reading).toBe(CLOCK_PLACE);
     expect(clock.reading).toMatch(/hour of the day/);
     expect(clock.reading).toMatch(/day of the week, Monday nearest the centre/);
+  });
+
+  it('is one of the time layouts and the settings, and layoutFor hands it the points', () => {
+    expect(LAYOUTS).toContain('clock');
+    expect(isTimeKey('clock')).toBe(true);
+    expect(TIME_LAYOUTS.clock).toBe(clock);
+    const pts = record(300);
+    expect(layoutFor('clock', pts, UTC)).toEqual(clock.place(pts, UTC));
   });
 });
