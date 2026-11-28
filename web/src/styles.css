@@ -1180,6 +1180,28 @@ code {
   z-index: 4;
 }
 
+/* Wide, the legend takes a second row for who makes the lines; the groups fill the first row's free width rather than
+   wrapping onto a row of their own. */
+.app:not(.compact) .legend {
+  flex-wrap: wrap;
+}
+
+.app:not(.compact) .legend-items {
+  flex: 1 1 0;
+}
+
+.legend-lines {
+  flex: 0 0 100%;
+  margin: 0;
+  padding: 0 6px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.compact .legend-lines {
+  display: none;
+}
+
 .legend-sample {
   margin-left: auto;
   font-size: 13px;

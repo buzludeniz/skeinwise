@@ -12,6 +12,7 @@ import '../brain/brain.css';
 import { fmtDate, fmtNum, plural, speakerName } from '../format.ts';
 import { type ColourGrouping, GROUPING_LABELS } from '../groups.ts';
 import type { Layout } from '../layout.ts';
+import { LINE_MAKERS_LINE } from '../provenance.ts';
 import { setState, useApp } from '../store.ts';
 import type { Hit } from '../types.ts';
 import { Button, Empty, Segmented, Select, Switch } from '../ui/common.tsx';
@@ -393,6 +394,8 @@ function Legend() {
           Showing a sample: {fmtNum(brain.data.points.length)} of {fmtNum(brain.total)}
         </span>
       )}
+      {/* Who makes the lines, as the Guide's line list says it (provenance.ts); a row of its own, wide windows only. */}
+      <p class="legend-lines">{LINE_MAKERS_LINE}</p>
     </div>
   );
 }

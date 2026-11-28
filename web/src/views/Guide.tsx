@@ -13,7 +13,7 @@ const LINES: [LineKind, string, string, boolean][] = [
   ['hubSpoke', 'Hub spoke', 'Joins a hub to each entry it holds. Faint until you light the entries.', true],
   ['timeChain', 'Time chain', 'Joins entries in date order, so you can follow a day or a week.', false],
   ['labelSpark', 'Label spark', 'Flashes from a label to its points while you hover the label.', false],
-  ['labelLeader', 'Label leader', 'Holds a label close to the point it names.', true],
+  ['labelLeader', 'Label leader', 'Holds a label close to the point it names.', false],
 ];
 
 /**
