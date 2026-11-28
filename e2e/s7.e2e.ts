@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect as baseExpect, type Locator, type Page, test } from '@playwright/test';
+import { quietAgents } from './agents.ts';
 import { runFolder } from './run.ts';
 
 // The first load reads the whole record, which takes longer than five seconds on a busy machine.
@@ -119,6 +120,8 @@ for (const theme of ['dusk', 'paper']) {
   test(`axe finds nothing serious in the rail with the sketch, ${theme}`, async ({ page }) => {
     const errors = watchErrors(page);
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    // No agent speaks, and the page's stream ends as it opens, so the wait for an idle network can end.
+    await quietAgents(page);
     await page.route('**/api/settings', async (route) => {
       const res = await route.fetch();
       const body = (await res.json()) as { appearance?: { theme: string } };
