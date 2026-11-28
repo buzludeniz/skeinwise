@@ -33,7 +33,7 @@ export interface TimeLayout {
   view: TimeView;
   /**
    * The "How to read this" box's first line, after "Place": one or two plain sentences on what the position means.
-   * Colour, size and lines read as they do in the other layouts.
+   * Colour, size and lines read as they do in the other layouts. (Named apart from `place`, the function above.)
    */
-  place: string;
+  reading: string;
 }
