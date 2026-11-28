@@ -1,0 +1,235 @@
+import { describe, expect, it } from 'vitest';
+import type { EntryRow } from '../../src/server/buckets.ts';
+import {
+  aloneAnswer,
+  answerQuestion,
+  clockAnswer,
+  comebackAnswer,
+  daysAnswer,
+  isQuestionKey,
+  lifespanAnswer,
+  LocalClock,
+  NO_PROJECT,
+  OTHER_KEY,
+  QUESTION_KEYS,
+  streamAnswer,
+  whoseAnswer,
+} from '../../src/server/questions.ts';
+
+let next = 1;
+function row(createdAt: string, extra: Partial<EntryRow & { threadTitle: string | null }> = {}): EntryRow & { threadTitle: string | null } {
+  return {
+    id: next++,
+    kind: 'message',
+    speaker: 'you',
+    sourceId: 1,
+    source: 'ChatGPT',
+    sourceKind: 'chatgpt',
+    threadId: 1,
+    threadTitle: 'Garden plans',
+    folder: 'Inbox',
+    project: null,
+    hub: null,
+    tag: null,
+    createdAt,
+    title: 'x',
+    ...extra,
+  };
+}
+
+const utc = new LocalClock('UTC');
+
+describe('LocalClock', () => {
+  it('reads wall-clock time in a zone, daylight saving included', () => {
+    const berlin = new LocalClock('Europe/Berlin');
+    // Winter: UTC+1. Summer: UTC+2.
+    expect(berlin.local(Date.parse('2026-01-15T22:30:00Z')).toISOString()).toBe('2026-01-15T23:30:00.000Z');
+    expect(berlin.local(Date.parse('2026-07-15T22:30:00Z')).toISOString()).toBe('2026-07-16T00:30:00.000Z');
+    expect(berlin.day(Date.parse('2026-07-15T22:30:00Z'))).toBe('2026-07-16');
+  });
+
+  it('is exact in the hour that holds a change, also for a zone that changes on the half hour', () => {
+    const berlin = new LocalClock('Europe/Berlin');
+    // Berlin springs forward at 01:00 UTC on 2026-03-29.
+    expect(berlin.local(Date.parse('2026-03-29T00:59:00Z')).toISOString()).toBe('2026-03-29T01:59:00.000Z');
+    expect(berlin.local(Date.parse('2026-03-29T01:00:00Z')).toISOString()).toBe('2026-03-29T03:00:00.000Z');
+    // Lord Howe Island moves by half an hour, at 02:00 local, which is 15:30 UTC on 2026-10-03.
+    const howe = new LocalClock('Australia/Lord_Howe');
+    expect(howe.local(Date.parse('2026-10-03T15:29:00Z')).toISOString()).toBe('2026-10-04T01:59:00.000Z');
+    expect(howe.local(Date.parse('2026-10-03T15:30:00Z')).toISOString()).toBe('2026-10-04T02:30:00.000Z');
+  });
+
+  it('refuses a zone it does not know', () => {
+    expect(() => new LocalClock('Mars/Olympus')).toThrow(RangeError);
+  });
+});
+
+describe('the questions', () => {
+  it('knows its keys', () => {
+    for (const k of QUESTION_KEYS) expect(isQuestionKey(k)).toBe(true);
+    expect(isQuestionKey('nope')).toBe(false);
+    expect(isQuestionKey(3)).toBe(false);
+  });
+
+  it('when: counts only your own entries by local weekday and hour, and finds the busiest two hours', () => {
+    const rows = [
+      row('2026-11-24T20:10:00Z'), // Tuesday 20:00
+      row('2026-11-24T21:40:00Z'), // Tuesday 21:00
+      row('2026-11-17T20:05:00Z'), // Tuesday 20:00
+      row('2026-11-21T08:00:00Z'), // Saturday 08:00
+      row('2026-11-24T20:30:00Z', { speaker: 'ChatGPT' }), // not yours
+    ];
+    const a = clockAnswer(rows, utc);
+    expect(a.total).toBe(4);
+    expect(a.cells[1]![20]).toBe(2);
+    expect(a.cells[1]![21]).toBe(1);
+    expect(a.cells[5]![8]).toBe(1);
+    expect(a.peakDay).toBe(1);
+    expect(a.peakHour).toBe(20);
+    expect(a.peakShare).toBe(3 / 4);
+    expect(a.need).toEqual({ have: 3, want: 14, unit: 'days with your entries' });
+  });
+
+  it('when: moves an entry to the local day and hour', () => {
+    // 23:30 UTC on a Monday is 00:30 on Tuesday in Berlin in winter.
+    const a = clockAnswer([row('2026-11-23T23:30:00Z')], new LocalClock('Europe/Berlin'));
+    expect(a.cells[1]![0]).toBe(1);
+  });
+
+  it('when: has no peak without entries', () => {
+    const a = clockAnswer([], utc);
+    expect(a).toMatchObject({ total: 0, peakDay: null, peakHour: null, peakShare: 0 });
+  });
+
+  it('days: lays the last year out from a Monday and finds the longest run', () => {
+    const now = '2026-11-28T12:00:00Z'; // a Saturday
+    const rows = [
+      row('2026-11-25T10:00:00Z'),
+      row('2026-11-26T10:00:00Z'),
+      row('2026-11-26T11:00:00Z'),
+      row('2026-11-27T10:00:00Z'),
+      row('2026-10-01T10:00:00Z'),
+      row('2024-01-01T10:00:00Z'), // before the year
+      row('2026-12-30T10:00:00Z'), // after today
+    ];
+    const a = daysAnswer(rows, utc, now);
+    expect(new Date(`${a.start}T00:00:00Z`).getUTCDay()).toBe(1);
+    expect(a.counts.at(-1)).toBe(0); // today
+    expect(a.counts.at(-2)).toBe(1); // the 27th
+    expect(a.counts.at(-3)).toBe(2); // the 26th
+    expect(a.counts.reduce((x, y) => x + y, 0)).toBe(5);
+    expect(a.active).toBe(4);
+    expect(a.longest).toBe(3);
+    expect(a.longestEnd).toBe('2026-11-27');
+  });
+
+  it('rose: keeps the biggest keys, folds the rest into Other, and finds what rose and fell', () => {
+    const rows: EntryRow[] = [];
+    const months = ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
+    months.forEach((m, i) => {
+      for (let k = 0; k < (i < 3 ? 1 : 5); k++) rows.push(row(`${m}-10T10:00:00Z`, { source: 'Notes' }));
+      for (let k = 0; k < (i < 3 ? 4 : 1); k++) rows.push(row(`${m}-10T10:00:00Z`, { source: 'Mail' }));
+    });
+    for (const s of ['A', 'B', 'C', 'D', 'E', 'F']) rows.push(row('2026-11-01T10:00:00Z', { source: s }));
+    const a = streamAnswer(rows, utc, '2026-11-28T12:00:00Z', 'source');
+    expect(a.months).toEqual(months);
+    expect(a.series.map((s) => s.key)).toEqual(['Notes', 'Mail', 'A', 'B', 'C', OTHER_KEY]);
+    expect(a.series.find((s) => s.key === OTHER_KEY)!.counts.at(-1)).toBe(3);
+    expect(a.rose).toEqual({ key: 'Notes', before: 3, after: 15 });
+    expect(a.fell).toEqual({ key: 'Mail', before: 12, after: 3 });
+    expect(a.need.have).toBe(6);
+  });
+
+  it('rose: names entries without a project, and keeps to the newest 24 months', () => {
+    const rows = [row('2020-01-05T10:00:00Z'), row('2026-11-05T10:00:00Z', { project: 'Garden' })];
+    const a = streamAnswer(rows, utc, '2026-11-28T12:00:00Z', 'project');
+    expect(a.months).toHaveLength(24);
+    expect(a.months.at(-1)).toBe('2026-11');
+    expect(a.series.map((s) => s.key)).toEqual(['Garden']);
+    expect(a.rose).toEqual({ key: 'Garden', before: 0, after: 1 });
+    const b = streamAnswer([row('2026-11-05T10:00:00Z')], utc, '2026-11-28T12:00:00Z', 'project');
+    expect(b.series.map((s) => s.key)).toEqual([NO_PROJECT]);
+  });
+
+  it('back: finds threads that went quiet for 30 days or more and came back', () => {
+    const rows = [
+      row('2026-01-01T10:00:00Z', { threadId: 1 }),
+      row('2026-01-20T10:00:00Z', { threadId: 1 }), // 19 days: not a comeback
+      row('2026-03-01T10:00:00Z', { threadId: 1 }), // 40 days: a comeback
+      row('2026-02-01T10:00:00Z', { threadId: 2, threadTitle: null, title: 'Taxes' }),
+      row('2026-08-01T10:00:00Z', { threadId: 2, threadTitle: null, title: 'Taxes' }),
+      row('2026-05-01T10:00:00Z', { threadId: null }),
+    ];
+    const a = comebackAnswer(rows, utc, 'thread');
+    expect(a.count).toBe(2);
+    expect(a.groups).toBe(2);
+    expect(a.arcs[0]).toEqual({ id: '2', title: 'Taxes', left: '2026-02-01', back: '2026-08-01', days: 181 });
+    expect(a.arcs[1]).toEqual({ id: '1', title: 'Garden plans', left: '2026-01-20', back: '2026-03-01', days: 40 });
+    expect(a.first).toBe('2026-01-01');
+    expect(a.need.have).toBe(212);
+  });
+
+  it('back: by project skips entries in none', () => {
+    const rows = [row('2026-01-01T10:00:00Z', { project: 'Garden' }), row('2026-04-01T10:00:00Z', { project: 'Garden' }), row('2026-04-02T10:00:00Z')];
+    const a = comebackAnswer(rows, utc, 'project');
+    expect(a.arcs).toEqual([{ id: 'Garden', title: 'Garden', left: '2026-01-01', back: '2026-04-01', days: 90 }]);
+  });
+
+  it('lifespan: draws lifelines and a survival curve, with the median life', () => {
+    const rows = [
+      row('2026-01-01T10:00:00Z', { threadId: 1 }),
+      row('2026-01-11T10:00:00Z', { threadId: 1 }), // 10 days
+      row('2026-02-01T10:00:00Z', { threadId: 2 }), // 0 days
+      row('2026-03-01T10:00:00Z', { threadId: 3 }),
+      row('2026-03-03T10:00:00Z', { threadId: 3 }), // 2 days
+      row('2026-03-03T10:00:00Z', { threadId: null }),
+    ];
+    const a = lifespanAnswer(rows);
+    expect(a.threads).toBe(3);
+    expect(a.median).toBe(2);
+    expect(a.lines.map((l) => l.id)).toEqual([1, 2, 3]);
+    expect(a.lines[0]).toMatchObject({ life: 10, count: 2, title: 'Garden plans' });
+    expect(a.survival.find((s) => s.days === 0)!.share).toBe(1);
+    expect(a.survival.find((s) => s.days === 2)!.share).toBeCloseTo(2 / 3);
+    expect(a.survival.find((s) => s.days === 14)!.share).toBe(0);
+    expect(lifespanAnswer([]).median).toBeNull();
+  });
+
+  it('alone: ranks projects by how long they have been quiet, or folders when there are no projects', () => {
+    const now = '2026-11-28T12:00:00Z';
+    const byProject = aloneAnswer([row('2026-03-01T12:00:00Z', { project: 'Garden' }), row('2026-11-20T12:00:00Z', { project: 'Taxes' }), row('2026-11-27T12:00:00Z')], now);
+    expect(byProject.by).toBe('project');
+    expect(byProject.groups.map((g) => [g.name, g.quiet])).toEqual([
+      ['Garden', 272],
+      ['Taxes', 8],
+    ]);
+    const byFolder = aloneAnswer([row('2026-11-01T12:00:00Z', { folder: 'Work' }), row('2026-11-27T12:00:00Z')], now);
+    expect(byFolder.by).toBe('folder');
+    expect(byFolder.groups[0]!.name).toBe('Work');
+  });
+
+  it('whose: splits your entries from everyone else\'s, and your share of the last year', () => {
+    const now = '2026-11-28T12:00:00Z';
+    const rows = [
+      row('2026-11-01T10:00:00Z'),
+      row('2026-11-01T10:01:00Z', { speaker: 'ChatGPT' }),
+      row('2026-10-01T10:00:00Z'),
+      row('2026-10-01T10:01:00Z'),
+      row('2024-01-01T10:00:00Z', { speaker: 'Claude' }), // outside the year
+    ];
+    const a = whoseAnswer(rows, utc, now);
+    expect(a.months.at(-1)).toBe('2026-11');
+    expect(a.mine.at(-1)).toBe(1);
+    expect(a.theirs.at(-1)).toBe(1);
+    expect(a.mine.at(-2)).toBe(2);
+    expect(a.share).toBe(3 / 4);
+    expect(whoseAnswer([], utc, now)).toMatchObject({ months: [], share: null });
+  });
+
+  it('answers every key, and reads `by` only where it is allowed', () => {
+    const rows = [row('2026-11-01T10:00:00Z')];
+    for (const key of QUESTION_KEYS) expect(answerQuestion(key, rows, { now: '2026-11-28T12:00:00Z', zone: 'UTC' }).key).toBe(key);
+    expect(answerQuestion('rose', rows, { now: '2026-11-28T12:00:00Z', zone: 'UTC', by: 'title' })).toMatchObject({ by: 'source' });
+    expect(answerQuestion('back', rows, { now: '2026-11-28T12:00:00Z', zone: 'UTC', by: 'project' })).toMatchObject({ by: 'project' });
+  });
+});

@@ -21,6 +21,7 @@ import { findAgents, findSources, preview } from './found.ts';
 import type { AppLive } from './live.ts';
 import { appendDaily, createNote, NoteError, noteTitles, ownFile, saveEntry } from './notes.ts';
 import { paRoutes } from './pa.ts';
+import { answerQuestion, isQuestionKey } from './questions.ts';
 import {
   askQuestion,
   entryLines,
@@ -314,6 +315,19 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
     ['GET', /^\/api\/tides$/, (req) => {
       const by = req.url.searchParams.get('by');
       return tides(entryRows(store.db), by === 'speaker' || by === 'folder' ? by : 'source');
+    }],
+    ['GET', /^\/api\/questions\/([a-z]+)$/, (req) => {
+      const key = req.params[0];
+      if (!isQuestionKey(key)) throw new HttpError(404, 'No such question');
+      const p = req.url.searchParams;
+      const zone = p.get('tz') ?? undefined;
+      if (zone !== undefined && !/^[A-Za-z0-9_+\-/]{1,64}$/.test(zone)) throw new HttpError(400, 'tz is a time zone name, such as Europe/Berlin');
+      try {
+        return answerQuestion(key, entryRows(store.db), { now: store.now(), zone, by: p.get('by') });
+      } catch (error) {
+        if (error instanceof RangeError) throw new HttpError(400, `Unknown time zone: ${zone}`);
+        throw error;
+      }
     }],
     ['GET', /^\/api\/you$/, () => aboutYou(store)],
 

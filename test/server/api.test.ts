@@ -439,3 +439,25 @@ describe("the assistant's routes, through the app (src/server/pa.ts)", () => {
     expect((await api('unlock', { body: {} })).body).toEqual({ locked: false });
   });
 });
+
+describe('the questions (src/server/questions.ts)', () => {
+  it('answers each question about the demo record, in the time zone the page sends', async () => {
+    for (const key of ['when', 'days', 'rose', 'back', 'lifespan', 'alone', 'whose']) {
+      const r = await api(`questions/${key}?tz=Europe/Berlin`);
+      expect(r.status).toBe(200);
+      expect(r.body.key).toBe(key);
+      expect(r.body.need).toMatchObject({ want: expect.any(Number), have: expect.any(Number) });
+    }
+    expect((await api('questions/rose?by=folder')).body.by).toBe('folder');
+  });
+
+  it('refuses an unknown question or time zone', async () => {
+    expect((await api('questions/nope')).status).toBe(404);
+    expect((await api('questions/when?tz=Mars/Olympus')).status).toBe(400);
+    expect((await api('questions/when?tz=%3Cscript%3E')).status).toBe(400);
+  });
+
+  it('needs the token', async () => {
+    expect((await api('questions/when', { token: null })).status).toBe(401);
+  });
+});
