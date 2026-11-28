@@ -63,6 +63,7 @@ const PLACES: [string[], string, () => void][] = [
   [['activity layout', 'rings', 'years'], 'Activity layout', () => setLayout('rings')],
   [['clusters'], 'Clusters', () => setLayout('clusters')],
   [['stream layout', 'stream', 'months'], 'Stream layout', () => setLayout('stream')],
+  [['calendar layout', 'calendar', 'days'], 'Calendar layout', () => setLayout('calendar')],
   [['settings', 'preferences'], 'Settings', () => setState({ settingsOpen: true })],
 ];
 

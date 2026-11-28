@@ -5,6 +5,7 @@
 
 import { LocalClock, serverZone } from '../../../src/server/questions.ts';
 import type { Layout } from '../layout.ts';
+import { calendar } from './calendar.ts';
 import { stream } from './stream.ts';
 import type { TimeLayout } from './time.ts';
 
@@ -13,6 +14,9 @@ import type { TimeLayout } from './time.ts';
 export const TIME_LAYOUTS = {
   get stream(): TimeLayout {
     return stream;
+  },
+  get calendar(): TimeLayout {
+    return calendar;
   },
 } satisfies Record<string, TimeLayout>;
 

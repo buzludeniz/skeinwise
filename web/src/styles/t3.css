@@ -1,0 +1,8 @@
+/* The brain's Layout bar on a phone (views/BrainView.tsx). With Calendar it holds five layouts, and at the usual
+   padding they run past the right edge of a 390-pixel screen beside the How to read this button (t1.css). In compact
+   each choice keeps its words and its height, with a little less room either side. No colour changes, so no new text
+   pairing. */
+
+.compact .brain-layouts .segmented button {
+  padding-inline: 8px;
+}
