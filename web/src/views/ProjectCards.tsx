@@ -1,7 +1,7 @@
 // Projects in Profile: each of the organiser's hubs as a card of the same fields in the same order. Compare sets two to
 // four of them side by side in columns, on one scale; "Rests on" lights the hub's entries in the brain.
 
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Check, FolderKanban, Waypoints } from 'lucide-preact';
 import { go, light, message, toast } from '../actions.ts';
 import { api, qs } from '../api.ts';
@@ -120,10 +120,11 @@ export function ProjectCards() {
   const toggle = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
   // Choosing moves a card between the grid and the side-by-side row, which draws it anew: its Choose button keeps
-  // the keyboard's place.
+  // the keyboard's place. A layout effect, so it runs as each choice is drawn: a plain effect waits for the paint,
+  // and when a second choice comes first it runs late, takes that choice's card and focuses its old button.
   const refocus = useRef<number | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const id = refocus.current;
     refocus.current = null;
     if (id !== null) section.current?.querySelector<HTMLButtonElement>(`[data-choose="${id}"]`)?.focus();
