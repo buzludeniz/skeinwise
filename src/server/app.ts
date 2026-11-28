@@ -18,9 +18,13 @@ import { backup } from './backup.ts';
 import { cellEntries, parseFilter, tableCounts, type TableProp, tides, timelineBuckets } from './buckets.ts';
 import { CliOnly, ConfigError, readConfig, TABLE_PROPS, writeConfig } from './config.ts';
 import { findAgents, findSources, preview } from './found.ts';
+import { hubVersions } from './hub-versions.ts';
 import type { AppLive } from './live.ts';
 import { appendDaily, createNote, NoteError, noteTitles, ownFile, saveEntry } from './notes.ts';
 import { paRoutes } from './pa.ts';
+import { projects } from './projects.ts';
+import { answerQuestion, isQuestionKey, questionEntries, type QuestionKey } from './questions.ts';
+import { sampleRows } from './questionSample.ts';
 import {
   askQuestion,
   entryLines,
@@ -47,6 +51,7 @@ import {
 import { sameToken } from './token.ts';
 import { BATCH_ID, CutOff, saveUpload, TooLarge, UPLOAD_LIMIT } from './uploads.ts';
 import { viewRoutes } from './viewspec.ts';
+import { postWindow, windowStreams } from './window.ts';
 
 export interface AppContext {
   home: string;
@@ -125,6 +130,26 @@ function text(value: unknown, what: string, max = 100_000): string {
   return value;
 }
 
+function questionKey(value: string | undefined): QuestionKey {
+  if (!isQuestionKey(value)) throw new HttpError(404, 'No such question');
+  return value;
+}
+
+/** Runs `f` with the page's time zone, checked: a name like Europe/Berlin, and one the runtime knows. */
+function inZone<T>(tz: string | null, f: (zone: string | undefined) => T): T {
+  const zone = tz ?? undefined;
+  if (zone !== undefined && !/^[A-Za-z0-9_+\-/]{1,64}$/.test(zone)) throw new HttpError(400, 'tz is a time zone name, such as Europe/Berlin');
+  // Checked before `f` runs, so a RangeError of its own stays a fault of ours rather than becoming the page's.
+  if (zone !== undefined) {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    } catch {
+      throw new HttpError(400, `Unknown time zone: ${zone}`);
+    }
+  }
+  return f(zone);
+}
+
 function prop(value: string | null, fallback: TableProp): TableProp {
   if (!value) return fallback;
   if (!(TABLE_PROPS as readonly string[]).includes(value)) throw new HttpError(400, `Unknown property: ${value}`);
@@ -167,8 +192,11 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
       return true;
     }
   };
+  // The pages following the agents' window tools (./window.ts). A lock ends their streams.
+  const windows = windowStreams(locked);
   const lock = (on: boolean) => {
     setLocked(home, on);
+    if (on) windows.close();
     return { locked: readAccess(home).locked };
   };
   const uploads = resolve(home, 'imports');
@@ -278,6 +306,12 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
       await streamAsk(req.res, { store, home, question: q, engine: req.url.searchParams.get('engine') ?? undefined, deps: deps() });
       return STREAMED;
     }],
+    // The agents' window tools (src/mcp/window.ts) post here; each open page follows them on the stream.
+    ['POST', /^\/api\/window$/, async (req) => postWindow(store, windows, await req.json())],
+    ['GET', /^\/api\/window\/stream$/, (req) => {
+      windows.open(req.res);
+      return STREAMED;
+    }],
     ['GET', /^\/api\/ask$/, (req) => {
       const q = req.url.searchParams.get('q')?.trim() ?? '';
       if (!q) throw new HttpError(400, 'Ask a question');
@@ -314,6 +348,22 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
     ['GET', /^\/api\/tides$/, (req) => {
       const by = req.url.searchParams.get('by');
       return tides(entryRows(store.db), by === 'speaker' || by === 'folder' ? by : 'source');
+    }],
+    ['GET', /^\/api\/questions\/([a-z]+)$/, (req) => {
+      const key = questionKey(req.params[0]);
+      const p = req.url.searchParams;
+      // ?sample=1 answers from the made-up sample record, for the "Show with sample data" switch.
+      const rows = p.get('sample') === '1' ? sampleRows(store.now()) : entryRows(store.db);
+      return inZone(p.get('tz'), (zone) => answerQuestion(key, rows, { now: store.now(), zone, by: p.get('by') }));
+    }],
+    ['GET', /^\/api\/questions\/([a-z]+)\/entries$/, (req) => {
+      const key = questionKey(req.params[0]);
+      const p = req.url.searchParams;
+      // A mark can carry a folder path, and an imported path may be up to 4096 characters, plus a month and a bar.
+      const mark = text(p.get('mark'), 'mark', 4200);
+      const rows = inZone(p.get('tz'), (zone) => questionEntries(key, mark, entryRows(store.db), { now: store.now(), zone, by: p.get('by') }));
+      if (!rows) throw new HttpError(400, `This question draws no mark ${JSON.stringify(mark)}`);
+      return { total: rows.length, entries: rows.slice(0, 200) };
     }],
     ['GET', /^\/api\/you$/, () => aboutYou(store)],
 
@@ -418,6 +468,14 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
       if (!found) throw new HttpError(404, 'No such hub');
       return found;
     }],
+    // Each live hub as a project card (./projects.ts), its months counted in the page's time zone.
+    ['GET', /^\/api\/projects$/, (req) => inZone(req.url.searchParams.get('tz'), (zone) => projects(store.db, { now: store.now(), zone }))],
+    // A live hub's versions, oldest first, for the hub panel's version slider (src/server/hub-versions.ts).
+    ['GET', /^\/api\/hubs\/(\d+)\/versions$/, (req) => {
+      const versions = hubVersions(store.db, id(req.params[0]));
+      if (!versions) throw new HttpError(404, 'No such hub');
+      return { versions };
+    }],
     ['POST', /^\/api\/hubs\/(\d+)\/rename$/, async (req) => {
       const { name } = await req.json();
       return renameHub(store, id(req.params[0]), text(name, 'name', 200));
@@ -445,6 +503,8 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
       }
     }],
     ['POST', /^\/api\/requests\/(\d+)\/refuse$/, (req) => ({ refused: refuseRequest(home, waitingRequest(id(req.params[0])), new Date().toISOString()) })],
+    // Threads' folder map: each folder's size, first and last entry, and lifecycle (./folderMap.ts, loaded on first use).
+    ['GET', /^\/api\/folders\/map$/, async () => ({ folders: (await import('./folderMap.ts')).folderMap(entryRows(store.db), store.now()) })],
     ['POST', /^\/api\/folders\/merge$/, async (req) => {
       const { from, into } = await req.json();
       const ref = (v: unknown, what: string) => (typeof v === 'number' ? String(v) : text(v, what, 300));

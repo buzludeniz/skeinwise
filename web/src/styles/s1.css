@@ -1,0 +1,91 @@
+/* Provenance you can see (S1). What the organiser or an assistant added sits on the accent wash, under a Sparkles mark
+   and a line naming the run; the person's own words stay on the plain panel. Theme tokens only: ink, soft ink and the
+   accent each keep AA on the wash in all six themes (test/web/provenance.test.ts). */
+
+.s1-band {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-small);
+  background: var(--accent-wash);
+}
+
+.s1-band-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: var(--text-small);
+  color: var(--ink-soft);
+}
+
+.s1-mark {
+  flex: none;
+  color: var(--accent);
+}
+
+.s1-band > .reader-section {
+  margin-top: 12px;
+}
+
+.s1-band > .reader-section:first-of-type {
+  margin-top: 4px;
+}
+
+/* A single marked line, such as the reader's hubs or a hub's name: the wash only as wide as its words. */
+.s1-marked {
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: var(--radius-small);
+  background: var(--accent-wash);
+}
+
+.s1-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: var(--text-small);
+}
+
+.s1-name.s1-marked {
+  color: var(--ink-soft);
+}
+
+/* The Guide's lines: the swatch and name, then who made the line in a column of its own, then what it joins. */
+.s1-lines-head {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--ink-soft);
+}
+
+.s1-lines > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 12px;
+}
+
+.s1-lines dt {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.s1-lines dd {
+  grid-column: 1 / -1;
+}
+
+.s1-lines dd.s1-maker {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--ink-soft);
+  text-align: right;
+}
+
+.s1-swatch {
+  flex: none;
+}

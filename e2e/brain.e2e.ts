@@ -9,6 +9,8 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { type BrainData, type BrainPoint, packBrain } from '../src/server/queries.ts';
 import type { EntryLines } from '../src/server/organiser.ts';
 import { THEMES } from '../web/src/themes.ts';
+import { quietAgents } from './agents.ts';
+import { railTo } from './rail.ts';
 import { runFolder } from './run.ts';
 
 const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').trim();
@@ -279,6 +281,8 @@ test("says the brain didn't load, not that WebGL is missing, when its drawing co
   // As after a rebuild: the page asks for the scene by its old file name, and the server no longer has it.
   const sceneFile = /\/assets\/scene-[^/]*\.js$/;
   await page.route(sceneFile, (route) => route.fulfill({ status: 404, body: '' }));
+  // axe waits for an idle network, which the agents' stream never gives unless the test answers it.
+  await quietAgents(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`/?seedview=brain#token=${token()}`);
   await expect(page.getByText("The brain didn't load")).toBeVisible({ timeout: 30_000 });
@@ -304,17 +308,18 @@ test("draws the Timeline's strip, and says it didn't load, not that WebGL is mis
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`/?seedview=brain#token=${token()}`);
   await expect(page.locator('.brain-host canvas')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Timeline' }).click();
+  await railTo(page, 'Timeline');
   await expect(page.locator('.strip canvas')).toBeVisible();
   await expect(page.getByText("This browser can't draw the strip")).toHaveCount(0);
 
   const broken = await page.context().newPage();
   broken.on('pageerror', (e) => errors.push(String(e)));
   await broken.route(/\/assets\/scene-[^/]*\.js$/, (route) => route.fulfill({ status: 404, body: '' }));
+  await quietAgents(broken);
   await broken.emulateMedia({ reducedMotion: 'reduce' });
   await broken.goto(`/?seedview=brain#token=${token()}`);
   await expect(broken.getByText("The brain didn't load")).toBeVisible({ timeout: 30_000 });
-  await broken.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Timeline' }).click();
+  await railTo(broken, 'Timeline');
   await expect(broken.getByText('Open a new tab at the address Skeinwise printed when it started')).toBeVisible();
   await expect(broken.getByText("This browser can't draw the strip")).toHaveCount(0);
   expect(await axeFails(broken, "the strip didn't load")).toEqual([]);
@@ -322,7 +327,7 @@ test("draws the Timeline's strip, and says it didn't load, not that WebGL is mis
 });
 
 // axe, as e2e/axe.e2e.ts runs it (WCAG 2.0 and 2.1, A and AA; serious and critical fail), over the states that suite
-// doesn't reach: a focused label, a hub's card, an entry's card with its linked entries, and the lit chip. In every
+// doesn't reach: a focused label, a hub's card, an entry's card with its linked entries, the lit chip and one group shown alone. In every
 // theme, wide and compact. The canvas is left out: axe can't see into it.
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -357,6 +362,8 @@ for (const theme of THEMES) {
 
       test('a focused label, a hub card, an entry card and the lit chip have no serious or critical finding', async ({ page }) => {
         await showTheme(page, theme.key);
+        // The server's agent stream stays open, and each scan waits for an idle network first (e2e/agents.ts).
+        await quietAgents(page);
         const errors = await openBrain(page);
         const fails: string[] = [];
         // The biggest hub's label. A compact window labels hubs only, so the entry card is reached through the hub's.
@@ -374,6 +381,17 @@ for (const theme of THEMES) {
         await card(page).getByRole('button', { name: 'Light neighbours' }).click();
         await expect(page.locator('.lit-chip')).toBeVisible();
         fails.push(...(await axeFails(page, 'the lit chip')));
+        // The same chip says when the legend shows one group alone, and Show all brings the rest back.
+        await page.getByRole('button', { name: 'Clear the lit points' }).click();
+        await card(page).getByRole('button', { name: 'Close the card' }).click();
+        const group = page.getByRole('list', { name: 'Groups' }).getByRole('button').first();
+        await group.click();
+        await expect(group).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.locator('.lit-chip')).toContainText('Only ');
+        fails.push(...(await axeFails(page, 'one group alone')));
+        await page.getByRole('button', { name: 'Show all groups' }).click();
+        await expect(group).toHaveAttribute('aria-pressed', 'false');
+        await expect(page.locator('.lit-chip')).toHaveCount(0);
         expect(fails).toEqual([]);
         expect(errors).toEqual([]);
       });

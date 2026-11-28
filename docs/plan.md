@@ -34,7 +34,7 @@ as long-term memory. Everything stays on your computer.
 | Server | `node:http` with a small router | No framework needed for a local API |
 | UI | Vite, Preact, three.js, Lucide icons | Small bundle, real 3D, open-licensed icons |
 | Engine | A local model through an OpenAI-compatible server (llama.cpp `llama-server` or Ollama; Qwen3-4B suggested) by default, an outside endpoint, or No AI | The built-in AI runs on your computer |
-| Agents | An MCP server over stdio (`@modelcontextprotocol/sdk`) for memory; the window server is not in 1.0 | Claude Code, Codex, Cursor and others connect with one config |
+| Agents | MCP servers over stdio (`@modelcontextprotocol/sdk`): one for memory, and from 1.1 one that moves the app's view | Claude Code, Codex, Cursor and others connect with one config |
 | Tests | Vitest (unit and integration), Playwright (end to end) | |
 | CI | GitHub Actions: typecheck, test, build | Every push |
 
@@ -91,7 +91,8 @@ A browser extension, Notion and Evernote connectors, mobile apps, sync between c
 | v0.2.0 | The organiser: the local model (default), outside model and No-AI engines; runs with provenance and undo; `--scope new`; corrections; notes; review; ask |
 | v0.3.0 | The update stream: live capture, background organising of new entries, `skeinwise model` |
 | v1.0.0 | The app: first run, the 3D brain, the reader, hubs, the timeline, themes, the command bar and settings. Agent memory over MCP, with a token for each agent. `setup`, `connect` and `doctor`. Export. Word (.docx) imports |
-| v1.1 | Work tools: read-only Gmail, Google Calendar, Todoist and Slack connectors, and the rest of README's [Coming in 1.1](../README.md#coming-in-11) |
+| v1.1.2 | The MCP tools that move the open app, and the UI revamp |
+| Later | Work tools: read-only Gmail, Google Calendar, Todoist and Slack connectors, and the rest of README's [Coming later](../README.md#coming-later) |
 
 History: the first plan split the app and the MCP servers into v0.4.0 and v0.5.0; they ship together as v1.0.0.
 

@@ -12,6 +12,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { expect, type APIRequestContext, type Page, test } from '@playwright/test';
+import { railTo } from './rail.ts';
 import { runFolder } from './run.ts';
 
 const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').trim();
@@ -65,7 +66,7 @@ async function openApp(page: Page) {
 
 async function openViews(page: Page) {
   await expect(page.getByRole('heading', { name: 'Stats', level: 1 })).toBeVisible();
-  await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Views' }).click();
+  await railTo(page, 'Views');
   await expect(page.getByRole('heading', { name: 'Views', level: 1 })).toBeVisible();
   return page.getByRole('region', { name: 'Views', exact: true });
 }

@@ -33,6 +33,8 @@ export interface Config {
     lineDensity: number;
     labels: boolean;
     turning: boolean;
+    /** Soft outlines round each group in the clusters layout. */
+    hulls: boolean;
     grouping: (typeof GROUPINGS)[number];
     layout: (typeof LAYOUTS)[number];
   };
@@ -59,7 +61,7 @@ export const DEFAULT_CONFIG: Config = {
   firstRunDone: false,
   recordLive: false,
   appearance: { theme: 'dusk', palette: 'ember' },
-  brain: { pointSize: 1, lineDensity: 0.6, labels: true, turning: true, grouping: 'source', layout: 'clusters' },
+  brain: { pointSize: 1, lineDensity: 0.6, labels: true, turning: true, hulls: true, grouping: 'source', layout: 'clusters' },
   agents: { chosen: [] },
   ai: {
     engine: 'local',

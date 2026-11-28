@@ -446,7 +446,7 @@ async function run(argv: string[], io: Io): Promise<number> {
       // setup, connect and doctor run before the record is opened: doctor must see a missing record as missing.
       const setupCommand = SETUP_COMMANDS[command];
       if (setupCommand) return setupCommand({ io, home: homeDir(io.env), values, args: positionals, json });
-      // The connectors' commands (src/connectors/commands.ts) are left out: connectors are off in v1.0 and ship in v1.1
+      // The connectors' commands (src/connectors/commands.ts) are left out: connectors are off, and ship in a later release
       // behind their own consent screen. Of the sync module only export is wired (see EXPORT_COMMANDS).
       const organiser = ORGANISER_COMMANDS[command] ?? STORE_COMMANDS[command] ?? EXPORT_COMMANDS[command] ?? MCP_COMMANDS[command] ?? PA_COMMANDS[command];
       if (!organiser) throw new UsageError(`Unknown command: ${command}. Run "skeinwise help" for the list.`);

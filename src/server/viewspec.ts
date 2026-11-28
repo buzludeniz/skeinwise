@@ -6,7 +6,7 @@
 import type { ModelDeps } from '../organiser/model.ts';
 import { UsageError } from '../errors.ts';
 import type { Store } from '../store/store.ts';
-import { BUILTINS } from '../viewspec/builtins.ts';
+import { BUILTINS, QUESTION_BUILTINS } from '../viewspec/builtins.ts';
 import { resolveSpec, viewCell, viewData } from '../viewspec/data.ts';
 import { drawState, drawView, REQUEST_LIMIT } from '../viewspec/draw.ts';
 import { deleteView, listViews, MAX_SAVED, saveView, ViewNotFound } from '../viewspec/saved.ts';
@@ -59,6 +59,8 @@ export function viewRoutes(ctx: ViewRoutesContext): ViewRoute[] {
       }
       return {
         builtins: BUILTINS.map((b) => ({ id: b.id, spec: b.spec })),
+        // The Workbench's questions, by name: the page opens one in the Workbench.
+        questions: QUESTION_BUILTINS.map((q) => ({ id: q.id, question: q.question, title: q.title })),
         saved: saved.views,
         broken: saved.broken,
         problem,

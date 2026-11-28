@@ -1,18 +1,21 @@
-// The Workbench: the table builder (two properties on the axes, a third as a filter, six forms) and Activity.
+// The Workbench: plain questions about the record, the table builder (two properties on the axes, a third as a filter,
+// six forms) and Activity.
 
 import type { JSX } from 'preact';
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
-import { Brain, Save, X } from 'lucide-preact';
-import { changed, go, light, message, openEntry, openThread, saveConfig, toast } from '../actions.ts';
+import { Save, X } from 'lucide-preact';
+import { changed, message, saveConfig, toast } from '../actions.ts';
 import { api, qs } from '../api.ts';
 import { niceMax, scale, smooth, sparseLabels } from '../chart.ts';
-import { fmtDate, fmtMonth, fmtNum, plural, speakerName } from '../format.ts';
+import { fmtMonth, fmtNum, plural, speakerName } from '../format.ts';
 import { setState, useApp } from '../store.ts';
-import { HEAT_FILL, palette, pointColors, theme } from '../themes.ts';
-import type { EntryRow, LabView, Series, Table, TableProp } from '../types.ts';
+import type { LabView, Series, Table, TableProp } from '../types.ts';
 import { Button, Empty, Segmented, Select, TabList } from '../ui/common.tsx';
 import { tabPanel } from '../ui/tabs.ts';
+import { heatFill, useSeriesColors } from '../ui/seriesColors.ts';
 import { useWidth } from '../ui/useWidth.ts';
+import { CellEntries } from './CellEntries.tsx';
+import { Questions } from './Questions.tsx';
 
 const PROPS: [TableProp, string][] = [
   ['time', 'Time'],
@@ -40,24 +43,9 @@ export function valueLabel(prop: string, v: string): string {
   return v;
 }
 
-function useSeriesColors(n: number): string[] {
-  const themeKey = useApp((s) => s.config?.appearance.theme ?? 'dusk');
-  const paletteKey = useApp((s) => s.config?.appearance.palette ?? 'ember');
-  return useMemo(() => {
-    const c = pointColors(palette(paletteKey), theme(themeKey));
-    return Array.from({ length: n }, (_, i) => c[i % c.length]!);
-  }, [n, themeKey, paletteKey]);
-}
-
 interface Cell {
   xi: number;
   yi: number;
-}
-
-/** A heatmap cell's accent share, in percent: from the faintest fill to the fullest (HEAT_FILL). */
-function heatFill(share: number): number {
-  const [low, high] = HEAT_FILL;
-  return Math.round((low + share * (high - low)) * 100);
 }
 
 /** Grid forms: a plain table, or a heatmap with the counts shaded. */
@@ -188,48 +176,6 @@ export function Plot({ t, form, onCell }: { t: Table; form: Form; onCell: (c: Ce
         ))}
       </ul>
     </div>
-  );
-}
-
-function CellEntries({ q, label, onClose }: { q: Record<string, string>; label: string; onClose: () => void }) {
-  const [data, setData] = useState<{ total: number; entries: EntryRow[] } | null>(null);
-  useEffect(() => {
-    setData(null);
-    api.get<{ total: number; entries: EntryRow[] }>(`table/cell${qs(q)}`).then(setData, (e: unknown) => toast(message(e), { tone: 'error' }));
-  }, [JSON.stringify(q)]);
-  return (
-    <section class="card cell-entries" aria-label={`Entries: ${label}`}>
-      <header class="row">
-        <h3>{label}</h3>
-        {data && <span class="soft">{plural(data.total, 'entry', 'entries')}</span>}
-        {data && data.total > 0 && (
-          <Button icon={Brain} small onClick={() => {
-            light(data.entries.map((e) => e.id), label);
-            go('brain');
-          }}>
-            Light in the brain
-          </Button>
-        )}
-        <Button icon={X} small kind="quiet" aria-label="Close the list" onClick={onClose} />
-      </header>
-      {!data ? (
-        <p class="soft">Gathering…</p>
-      ) : (
-        <ul class="item-list">
-          {data.entries.map((e) => (
-            <li key={e.id}>
-              <button type="button" class="item" onClick={() => (e.threadId ? openThread(e.threadId, e.id) : openEntry(e.id))}>
-                <span class="item-title">{e.title || 'Untitled'}</span>
-                <span class="item-meta">
-                  {fmtDate(e.createdAt)} · {speakerName(e.speaker)} · {e.source}
-                </span>
-              </button>
-            </li>
-          ))}
-          {data.total > data.entries.length && <li class="soft small pad">The first {data.entries.length} are shown.</li>}
-        </ul>
-      )}
-    </section>
   );
 }
 
@@ -482,6 +428,7 @@ export function Workbench() {
           id={tabsId}
           label="Workbench"
           tabs={[
+            ['questions', 'Questions'],
             ['table', 'Table builder'],
             ['activity', 'Activity'],
           ]}
@@ -489,7 +436,7 @@ export function Workbench() {
           onChange={(workbenchTab) => setState({ workbenchTab })}
         />
       </header>
-      <div {...tabPanel(tabsId, tab)}>{tab === 'table' ? <TableBuilder /> : <ActivityLines />}</div>
+      <div {...tabPanel(tabsId, tab)}>{tab === 'questions' ? <Questions /> : tab === 'table' ? <TableBuilder /> : <ActivityLines />}</div>
     </section>
   );
 }

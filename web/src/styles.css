@@ -761,9 +761,28 @@ code {
   right: 9px;
 }
 
-.rail-add {
-  margin-top: 6px;
+/* The verbs (Write, Add) read a shade stronger than the places, since they make something. */
+.rail-verb {
   color: var(--ink);
+}
+
+/* More folds the views past the places and verbs; its chevron turns over when it is open. */
+.rail-more svg {
+  transition: transform 0.15s ease-out;
+}
+
+.rail-more.open svg {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-more svg {
+    transition: none;
+  }
+}
+
+.rail-more-list {
+  display: contents;
 }
 
 .rail-sep {
@@ -1178,6 +1197,35 @@ code {
   border-radius: var(--radius);
   backdrop-filter: blur(8px);
   z-index: 4;
+}
+
+/* Wide, the legend takes a second row for who makes the lines; the groups fill the first row's free width rather than
+   wrapping onto a row of their own. */
+.app:not(.compact) .legend {
+  flex-wrap: wrap;
+}
+
+.app:not(.compact) .legend-items {
+  flex: 1 1 0;
+}
+
+.legend-lines {
+  flex: 0 0 100%;
+  margin: 0;
+  padding: 0 6px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.compact .legend-lines {
+  display: none;
+}
+
+.legend-hulls {
+  flex: none;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
 }
 
 .legend-sample {
@@ -2799,6 +2847,164 @@ svg .mark:hover {
   margin: 0 -16px;
 }
 
+/* Workbench: Questions. A list of plain questions beside the chosen one's answer and chart. */
+
+.questions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+/* The loose thread (ui/thread.tsx): one stroke of the accent, from the chosen question to under its title. It draws
+   itself in over the glide's time; the motion rule at the end of this file lands it at once. */
+.loose-thread {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.loose-thread-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: thread-in 420ms ease-in-out both;
+}
+
+.loose-thread-node {
+  fill: var(--accent);
+}
+
+@keyframes thread-in {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.question-list {
+  flex: 0 0 220px;
+  padding: 4px 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.question {
+  display: flex;
+  flex: 1 1 440px;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.question-head h2 {
+  margin: 0 0 4px;
+}
+
+.question-head p {
+  margin: 0;
+}
+
+.question-head .question-answer {
+  min-height: 1.4em;
+  margin-top: 8px;
+  color: var(--ink);
+  font-size: var(--text-big);
+}
+
+svg rect.cell {
+  pointer-events: none;
+}
+
+.heat-key {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.heat-key span:first-child {
+  margin-right: 4px;
+}
+
+.heat-key span:last-child {
+  margin-left: 4px;
+}
+
+.heat-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+svg .mark:focus {
+  outline: none;
+}
+
+svg rect.mark:focus-visible {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+/* A comeback's arc, and a survival curve with the area under it. */
+svg path.arc {
+  fill: none;
+  stroke-width: 2;
+  stroke-opacity: 0.7;
+}
+
+svg path.arc:hover,
+svg path.arc:focus-visible {
+  stroke-width: 3.5;
+  stroke-opacity: 1;
+}
+
+svg path.arc:focus-visible {
+  stroke: var(--ink);
+}
+
+svg path.curve {
+  fill: none;
+  stroke-width: 2;
+}
+
+.question > .segmented {
+  align-self: flex-start;
+}
+
+.compact .question-list {
+  flex-basis: 100%;
+}
+
+/* A question drawn from the made-up sample record: a dashed band says so above the chart. */
+.band-sample {
+  justify-content: space-between;
+  margin: 0;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+  color: var(--ink);
+}
+
+.band-sample p {
+  margin: 0;
+}
+
+/* The last chart, standing in while the next answer is counted. */
+.question-plot[aria-busy='true'] {
+  cursor: progress;
+}
+
 /* Stats. */
 
 .stats-body,
@@ -3427,4 +3633,74 @@ svg .mark:hover {
 
 .model-answer .band {
   margin: 0;
+}
+
+/* The caption bar while an agent moves the view (AgentCaption.tsx): a strip across the top of the main area, and the
+   view starts under it rather than behind it. */
+.main {
+  --caption-h: 0px;
+}
+
+.main.driven {
+  --caption-h: 46px;
+}
+
+.main.driven > .view {
+  top: var(--caption-h);
+}
+
+.agent-caption {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--caption-h);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 0 16px;
+  background: var(--accent-wash);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  font-size: 13px;
+}
+
+.agent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  color: var(--ink);
+  white-space: nowrap;
+  flex: none;
+}
+
+.agent-caption-text {
+  margin: 0;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-caption-chips {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+  overflow: hidden;
+  flex: 0 1 auto;
+}
+
+.agent-caption-chips .chip {
+  padding: 2px 9px;
+}
+
+.compact .agent-caption-chips {
+  display: none;
 }

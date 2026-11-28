@@ -1,0 +1,140 @@
+/* S6: the next-step card and the time list on the brain's canvas (ui/NextStepCard.tsx, ui/TimeList.tsx). Colours are
+   the theme's tokens; every text pairing here is tested at AA in each theme (test/web/timeList.test.ts). Both sit under
+   the brain's own controls (z-index 4), so the search's results and the view settings open over them. */
+
+/* The next-step card: top right, under the search, Fit and view settings. The card measures its top from them, since
+   the lit chip above them changes their height; 62px is where they end without it. */
+.s6-next {
+  position: absolute;
+  top: 62px;
+  right: 16px;
+  z-index: 3;
+  width: 280px;
+  max-width: calc(100% - 32px);
+  padding: 12px 40px 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.s6-next p {
+  margin: 0 0 10px;
+}
+
+.s6-next-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+/* With a side panel open, the brain's controls move left of it; the card goes with them. */
+.app.panel-open:not(.compact) .s6-next {
+  right: calc(var(--side-wide) + 2 * var(--gap) + 4px);
+}
+
+.compact .s6-next {
+  right: 10px;
+  left: 10px;
+  width: auto;
+  max-width: none;
+}
+
+/* The time list: docked on the left edge under the layout switch. That corner is also where the reading box and a
+   picked part's card open; while either is up, the list steps aside rather than sit under it. */
+.s6-time {
+  position: absolute;
+  top: 62px;
+  left: 16px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-height: calc(100% - 150px);
+}
+
+.brain-view:has(.reading-box, .part-card) .s6-time {
+  display: none;
+}
+
+.s6-time-list {
+  width: 200px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+}
+
+.s6-time-note {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.s6-year,
+.s6-month {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+
+.s6-year {
+  font-weight: 600;
+}
+
+.s6-year svg {
+  flex: none;
+  color: var(--ink-soft);
+}
+
+.s6-year[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.s6-months {
+  padding: 0 0 4px 20px;
+}
+
+.s6-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.s6-count {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.s6-year:hover,
+.s6-month:hover {
+  background: var(--hover);
+}
+
+.s6-month[aria-pressed='true'] {
+  background: var(--accent-wash);
+  border-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .s6-year svg {
+    transition: transform 0.12s;
+  }
+}

@@ -5,8 +5,8 @@
 
 # Skeinwise: connectors
 
-> **Coming in 1.1.** Skeinwise 1.0 has no connectors. Their commands will be `follow`, `following` and `unfollow`.
-> In 1.0, `connect` means something else: it connects an AI agent to your record over MCP (`skeinwise connect claude-code`).
+> **Coming later.** Skeinwise has no connectors yet. Their commands will be `follow`, `following` and `unfollow`.
+> `connect` means something else: it connects an AI agent to your record over MCP (`skeinwise connect claude-code`).
 
 Connectors read four work tools into the record: Gmail, Google Calendar, Todoist and Slack. What they read becomes
 ordinary entries, so search, ask, the organiser and the local model treat a mail or a task like any other note.

@@ -95,14 +95,14 @@ describe('skeinwise mcp', () => {
     expect(() => windowServer(context(home, store, { values: { port: 'eighty' } }).ctx)).toThrow('--port must be a port number, not "eighty".');
   });
 
-  it('refuses --window with a usage error and serves nothing: agents use the stdio server in 1.0', async () => {
-    const { ctx, output } = context(home, store, { values: { window: true } });
+  it('serves the window tools under --window, saying which app they move', async () => {
+    const { ctx, output } = context(home, store, { values: { window: true, port: '7493' } });
     const input = new PassThrough();
-    const served = serveMcp(ctx, input);
-    await expect(served).rejects.toThrow(UsageError);
-    await expect(served).rejects.toThrow("skeinwise mcp --window isn't available in 1.0. Agents use skeinwise mcp over stdio; skeinwise connect sets one up.");
-    expect(output.out).toBe('');
-    expect(output.err).toBe('');
+    const done = serveMcp(ctx, input);
+    input.end(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } } })}\n`);
+    expect(await done).toBe(0);
+    expect(output.out).toBe('{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete"}}\n');
+    expect(output.err).toBe(`skeinwise mcp: serving the window tools for ${home}, to the app on port 7493.\n`);
   });
 
   it('serves until its input closes, writing only protocol messages to stdout', async () => {
@@ -115,11 +115,12 @@ describe('skeinwise mcp', () => {
     expect(output.err).toBe(`skeinwise mcp: serving the memory tools for ${home}.\n`);
   });
 
-  it('exports its flags and help for the CLI to wire, the window server left out of the help', () => {
+  it('exports its flags and help for the CLI to wire, the window server among them', () => {
     expect(MCP_FLAGS).toEqual({ window: { type: 'boolean' }, port: { type: 'string' }, write: { type: 'boolean' } });
-    expect(MCP_HELP).not.toMatch(/window|--port/);
+    expect(MCP_HELP).toMatch(/--window +Serve the window tools instead/);
+    expect(MCP_HELP).toMatch(/--port <n> +The port the app runs on/);
     const lines = MCP_HELP.trimEnd().split('\n');
-    expect(lines).toHaveLength(11);
+    expect(lines).toHaveLength(13);
     for (const line of lines) expect(line).toMatch(/^ {2}mcp[ a-z<>]*\S? +\S|^ {6}--/);
     expect(lines.filter((l) => l.startsWith('  mcp')).map((l) => l.slice(28, 29))).not.toContain(' ');
   });

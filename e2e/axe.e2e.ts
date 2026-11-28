@@ -6,13 +6,15 @@
 // The page sees a theme other than the record's, and the lock and error screens, through its own rewritten
 // /api/settings and /api/status answers, so the theme and the lock on the server, which the smoke test's pictures
 // depend on, never change. The one write is the first run's "Set it up", which saves the chosen agents: none, since the
-// scan folder is empty.
+// scan folder is empty. The page's agent stream is the test's own (e2e/agents.ts): the server's stays open, and a scan
+// waits for an idle network first.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect as baseExpect, type Locator, type Page, type TestInfo, test } from '@playwright/test';
 import { THEMES } from '../web/src/themes.ts';
+import { agentSaysOnce, quietAgents } from './agents.ts';
 import { runFolder } from './run.ts';
 
 // Every screen first loads the whole record. On a busy machine, or from a server still warming up for the first tests,
@@ -96,6 +98,19 @@ const VIEWS: Screen = {
   },
 };
 
+/** The caption bar while an agent moves the view, over the brain it moved to. */
+const AGENT_CAPTION: Screen = {
+  name: 'agent caption',
+  run: async (page, scan) => {
+    await agentSaysOnce(page, { type: 'set_layout', layout: 'rings', grouping: 'project', reason: 'Your projects, ring by ring' });
+    await open(page, 'threads');
+    const caption = page.getByRole('region', { name: 'What the agent is showing' });
+    await expect(caption.getByText('Driven by Test agent')).toBeVisible();
+    await expect(canvas(page)).toBeVisible();
+    await scan('agent caption');
+  },
+};
+
 const WIDE: Screen[] = [
   {
     name: 'first run',
@@ -135,7 +150,52 @@ const WIDE: Screen[] = [
   simple('stats', 'stats', heading('Stats')),
   simple('timeline', 'timeline', heading('Timeline')),
   simple('profile', 'profile', heading('Profile')),
-  simple('workbench', 'workbench', heading('Workbench')),
+  {
+    name: 'workbench, questions',
+    run: async (page, scan) => {
+      await open(page, 'workbench');
+      const questions = page.getByRole('tabpanel', { name: 'Questions' });
+      const chart = questions.getByRole('group', { name: 'Your own entries by weekday and hour' });
+      await expect(chart).toBeVisible();
+      await scan('questions, when');
+      await chart.locator('rect[tabindex="0"]').press('Enter');
+      await expect(questions.getByRole('region', { name: /^Entries: / }).getByRole('listitem').first()).toBeVisible();
+      await scan('questions, a mark\'s entries');
+      await questions.getByRole('button', { name: 'Who did the talking?' }).click();
+      await expect(questions.getByRole('group', { name: 'Your entries and everyone else’s, by month' })).toBeVisible();
+      await scan('questions, whose');
+      await questions.getByRole('button', { name: 'Which days was I here?' }).click();
+      await expect(questions.getByRole('group', { name: 'Entries on each day of the last year' })).toBeVisible();
+      await scan('questions, days');
+      await questions.getByRole('button', { name: 'What rose and fell?' }).click();
+      await expect(questions.getByRole('group', { name: 'Entries each month, by source' })).toBeVisible();
+      await scan('questions, rose');
+      await questions.getByRole('button', { name: 'What came back?' }).click();
+      await questions.getByRole('radiogroup', { name: 'Comebacks of' }).getByRole('radio', { name: 'Projects' }).click();
+      await expect(questions.getByRole('group', { name: /^Projects that came back/ })).toBeVisible();
+      await scan('questions, back');
+      await questions.getByRole('button', { name: 'How long do ideas live?' }).click();
+      await expect(questions.getByRole('group', { name: /^How long each of / })).toBeVisible();
+      await scan('questions, lifespan');
+      await questions.getByRole('button', { name: 'What have I left alone?' }).click();
+      await expect(questions.getByRole('group', { name: 'Projects by how long since their last entry' })).toBeVisible();
+      await scan('questions, alone');
+    },
+  },
+  {
+    name: 'workbench, questions, sample',
+    run: async (page, scan) => {
+      await tooLittle(page, 'when');
+      await open(page, 'workbench');
+      const questions = page.getByRole('tabpanel', { name: 'Questions' });
+      await expect(questions.getByText('Too little to answer yet')).toBeVisible();
+      await scan('questions, too little');
+      await questions.getByRole('switch', { name: 'Show with sample data' }).click();
+      await expect(questions.getByRole('group', { name: 'Your own entries by weekday and hour' })).toBeVisible();
+      await scan('questions, sample');
+    },
+  },
+  simple('table builder', 'table', heading('Workbench')),
   simple('activity', 'activity', heading('Workbench')),
   VIEWS,
   simple('guide', 'guide', panel('Reading your brain')),
@@ -185,6 +245,7 @@ const WIDE: Screen[] = [
     },
   },
   COMMAND_BAR,
+  AGENT_CAPTION,
   {
     name: 'locked',
     run: async (page, scan) => {
@@ -221,13 +282,25 @@ const COMPACT: Screen[] = [
     },
   },
   simple('threads', 'threads', (page) => page.getByRole('navigation', { name: 'Views' })),
+  simple('workbench, questions', 'workbench', (page) => page.getByRole('group', { name: 'Your own entries by weekday and hour' })),
   VIEWS,
   simple('reader', 'reader', (page) => panel('Reader')(page).getByRole('article')),
   simple('editor', 'editor', (page) => page.getByRole('dialog', { name: /^Edit / })),
   simple('add', 'add', panel('Add')),
   simple('settings', 'settings', (page) => page.getByRole('dialog', { name: 'Settings' })),
   COMMAND_BAR,
+  AGENT_CAPTION,
 ];
+
+/** Tells this page the record has too little to answer question `key`, while its sample answers as usual. */
+async function tooLittle(page: Page, key: string): Promise<void> {
+  await page.route(new RegExp(`/api/questions/${key}(\\?|$)`), async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    if (new URL(route.request().url()).searchParams.get('sample') !== '1') body.need.have = 0;
+    await route.fulfill({ response: res, json: body });
+  });
+}
 
 /** Serves this page the record's settings with another theme. */
 async function showTheme(page: Page, key: string): Promise<void> {
@@ -270,6 +343,8 @@ for (const theme of THEMES) {
       // No transitions half-way through (a fading colour isn't the colour shown), and a brain that holds still.
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await showTheme(page, theme.key);
+      // No agent speaks, and the page's stream ends as it opens, so the scans' wait for an idle network can end.
+      await quietAgents(page);
     });
 
     for (const screen of WIDE) test(screen.name, async ({ page }, info) => check(page, info, screen));

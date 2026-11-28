@@ -439,3 +439,63 @@ describe("the assistant's routes, through the app (src/server/pa.ts)", () => {
     expect((await api('unlock', { body: {} })).body).toEqual({ locked: false });
   });
 });
+
+describe('the questions (src/server/questions.ts)', () => {
+  it('answers each question about the demo record, in the time zone the page sends', async () => {
+    for (const key of ['when', 'days', 'rose', 'back', 'lifespan', 'alone', 'whose']) {
+      const r = await api(`questions/${key}?tz=Europe/Berlin`);
+      expect(r.status).toBe(200);
+      expect(r.body.key).toBe(key);
+      expect(r.body.need).toMatchObject({ want: expect.any(Number), have: expect.any(Number) });
+    }
+    expect((await api('questions/rose?by=folder')).body.by).toBe('folder');
+  });
+
+  it('answers from the made-up sample record when asked, with enough for every question', async () => {
+    for (const key of ['when', 'days', 'rose', 'back', 'lifespan', 'alone', 'whose']) {
+      const r = await api(`questions/${key}?tz=UTC&sample=1`);
+      expect(r.status).toBe(200);
+      expect(r.body.need.have).toBeGreaterThanOrEqual(r.body.need.want);
+    }
+    expect((await api('questions/alone?sample=1')).body.groups[0].name).toBe('Bike repairs');
+  });
+
+  it('refuses an unknown question or time zone', async () => {
+    expect((await api('questions/nope')).status).toBe(404);
+    expect(await api('questions/when?tz=Mars/Olympus')).toMatchObject({ status: 400, body: { error: 'Unknown time zone: Mars/Olympus' } });
+    expect((await api('questions/days/entries?tz=Mars/Olympus&mark=2026-11-01')).status).toBe(400);
+    expect((await api('questions/when?tz=%3Cscript%3E')).status).toBe(400);
+  });
+
+  it('lists the entries behind a mark, as many as the answer counted', async () => {
+    const days = (await api('questions/days?tz=UTC')).body as { start: string; counts: number[] };
+    const i = days.counts.findIndex((n) => n > 0);
+    expect(i).toBeGreaterThanOrEqual(0);
+    const day = new Date(Date.parse(`${days.start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
+    const r = await api(`questions/days/entries?tz=UTC&mark=${day}`);
+    expect(r.status).toBe(200);
+    expect(r.body.total).toBe(days.counts[i]);
+    expect(r.body.entries[0]).toMatchObject({ id: expect.any(Number), createdAt: expect.stringContaining(day) });
+
+    const whose = (await api('questions/whose?tz=UTC')).body as { months: string[]; mine: number[] };
+    const m = whose.mine.findIndex((n) => n > 0);
+    const r2 = await api(`questions/whose/entries?tz=UTC&mark=${encodeURIComponent(`${whose.months[m]}|you`)}`);
+    expect(r2.body.total).toBe(whose.mine[m]);
+  });
+
+  it('refuses a mark the question does not draw, or none', async () => {
+    expect((await api('questions/when/entries?mark=d9h1')).status).toBe(400);
+    expect((await api('questions/when/entries')).status).toBe(400);
+    expect((await api('questions/nope/entries?mark=x')).status).toBe(404);
+    expect((await api('questions/days/entries?mark=2026-11-01&tz=Mars/Olympus')).status).toBe(400);
+    // A long folder path is a mark like any other, though this one draws nothing.
+    const long = `2026-11|${'deep/'.repeat(100)}notes`;
+    expect(await api(`questions/rose/entries?tz=UTC&by=folder&mark=${encodeURIComponent(long)}`)).toMatchObject({ status: 400, body: { error: `This question draws no mark ${JSON.stringify(long)}` } });
+    expect((await api(`questions/rose/entries?tz=UTC&mark=${'x'.repeat(4201)}`)).status).toBe(413);
+  });
+
+  it('needs the token', async () => {
+    expect((await api('questions/when', { token: null })).status).toBe(401);
+    expect((await api('questions/days/entries?mark=2026-11-01', { token: null })).status).toBe(401);
+  });
+});

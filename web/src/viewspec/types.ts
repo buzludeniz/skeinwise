@@ -3,6 +3,7 @@
 import type { ViewData, ListItem } from '../../../src/viewspec/data.ts';
 import type { BrokenView, SavedView } from '../../../src/viewspec/saved.ts';
 import type { ViewSpec } from '../../../src/viewspec/spec.ts';
+import type { QuestionKey } from '../../../src/server/questions.ts';
 
 export type { Drawn } from '../../../src/viewspec/draw.ts';
 export type { ListItem, ViewData } from '../../../src/viewspec/data.ts';
@@ -12,6 +13,8 @@ export type { ChartSpec, ListSpec, ViewForm, ViewSpec } from '../../../src/views
 /** GET /api/views */
 export interface ViewsIndex {
   builtins: { id: string; spec: ViewSpec }[];
+  /** The Workbench's questions, which open there. */
+  questions: { id: string; question: QuestionKey; title: string }[];
   saved: SavedView[];
   broken: BrokenView[];
   /** Why the saved views couldn't be read at all (the views folder is a link, say). */

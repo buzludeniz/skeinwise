@@ -70,9 +70,16 @@ async function open(p: number = port): Promise<McpServer<WindowCtx>> {
 const entryIds = () => store.allEntries().slice(0, 2).map((e) => e.id);
 
 describe('the window tools', () => {
-  it('lists only the five window tools', async () => {
+  it('lists only the six window tools', async () => {
     const reply = await rpc(await open(), 'tools/list');
-    expect((reply.result as { tools: { name: string }[] }).tools.map((t) => t.name)).toEqual(['show_in_brain', 'open_entry', 'open_hub', 'set_layout', 'highlight']);
+    expect((reply.result as { tools: { name: string }[] }).tools.map((t) => t.name)).toEqual([
+      'show_in_brain',
+      'open_entry',
+      'open_hub',
+      'set_layout',
+      'highlight',
+      'open_question',
+    ]);
   });
 
   it('posts each message to /api/window with the install token and the agent', async () => {

@@ -12,9 +12,13 @@ import '../brain/brain.css';
 import { fmtDate, fmtNum, plural, speakerName } from '../format.ts';
 import { type ColourGrouping, GROUPING_LABELS } from '../groups.ts';
 import type { Layout } from '../layout.ts';
+import { ADD_STEP } from '../nextStep.ts';
+import { LINE_MAKERS_LINE } from '../provenance.ts';
 import { setState, useApp } from '../store.ts';
 import type { Hit } from '../types.ts';
 import { Button, Empty, Segmented, Select, Switch } from '../ui/common.tsx';
+import { NextStepCard } from '../ui/NextStepCard.tsx';
+import { TimeList } from '../ui/TimeList.tsx';
 
 const LAYOUTS: [Layout, string][] = [
   ['brain', 'Brain'],
@@ -35,6 +39,10 @@ export function BrainView() {
   const brain = useApp((s) => s.brain);
   const layout = useApp((s) => s.layout);
   const lit = useApp((s) => s.lit);
+  const isolate = useApp((s) => s.isolate);
+  const isolated = isolate ? model?.legend.find((g) => g.label === isolate) : undefined;
+  // An agent's caption says what is lit, so the lit chip waits until it closes (agentWindow.ts).
+  const driven = useApp((s) => s.driven !== null);
   const compact = useApp((s) => s.compact);
   const clip = useApp((s) => s.clip);
   const [settings, setSettings] = useState(false);
@@ -131,23 +139,38 @@ export function BrainView() {
         )
       )}
       {empty && (
+        // The next-step card's first step, shown here in its place, with its words (ADD_STEP in nextStep.ts).
         <div class="brain-fallback">
           <Empty title="Nothing woven yet">
-            <p>Add an export, a note folder or your agent history, and the brain fills in point by point.</p>
+            <p>{ADD_STEP.sentence}</p>
             <Button icon={Plus} kind="primary" onClick={() => go('add')}>
-              Add files or a source
+              {ADD_STEP.action}
             </Button>
           </Empty>
         </div>
       )}
 
       <div class="brain-top">
-        {lit && (
+        {lit && !driven && (
+          // Always in this place while something is lit, so the person knows the view is lit and how to undo it.
           <div class="lit-chip" role="status">
             <span>
-              {lit.label} · {plural(lit.ids.size, 'entry', 'entries')}
+              Lit: {lit.label} · {plural(lit.ids.size, 'entry', 'entries')}
             </span>
-            <Button icon={X} kind="quiet" small aria-label="Clear the lit points" title="Clear (Esc)" onClick={clearLight} />
+            <Button icon={X} kind="quiet" small aria-label="Clear the lit points" title="Clear (Esc)" onClick={clearLight}>
+              {compact ? undefined : 'Clear'}
+            </Button>
+          </div>
+        )}
+        {!lit && !driven && isolated && (
+          // The same place says when the legend shows one group alone, and how to see them all again.
+          <div class="lit-chip" role="status">
+            <span>
+              Only {isolated.label} · {plural(isolated.count, 'entry', 'entries')}
+            </span>
+            <Button icon={X} kind="quiet" small aria-label="Show all groups" title="Show all groups" onClick={() => setState({ isolate: null })}>
+              {compact ? undefined : 'Show all'}
+            </Button>
           </div>
         )}
         <div class="brain-tools">
@@ -214,6 +237,8 @@ export function BrainView() {
       )}
 
       {model && !empty && <Legend />}
+      <NextStepCard />
+      <TimeList />
     </section>
   );
 }
@@ -346,6 +371,7 @@ function Legend() {
   const layout = useApp((s) => s.layout);
   const isolate = useApp((s) => s.isolate);
   const compact = useApp((s) => s.compact);
+  const hulls = useApp((s) => s.config?.brain.hulls ?? true);
   const brain = useBrainModel();
   const model = brain?.legend ?? null;
   const [more, setMore] = useState(false);
@@ -386,11 +412,19 @@ function Legend() {
           </li>
         )}
       </ul>
+      {/* The soft hulls round each group (brain/hulls.ts), drawn only in the clusters layout. */}
+      {layout === 'clusters' && (
+        <span class="legend-hulls">
+          <Switch label="Outlines" checked={hulls} onChange={(on) => void saveConfig({ brain: { hulls: on } })} />
+        </span>
+      )}
       {sampled && (
         <span class="legend-sample" title="The brain draws a sample spread over time so it stays quick. Search, Threads and the Timeline still cover every entry.">
           Showing a sample: {fmtNum(brain.data.points.length)} of {fmtNum(brain.total)}
         </span>
       )}
+      {/* Who makes the lines, as the Guide's line list says it (provenance.ts); a row of its own, wide windows only. */}
+      <p class="legend-lines">{LINE_MAKERS_LINE}</p>
     </div>
   );
 }

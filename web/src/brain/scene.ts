@@ -20,6 +20,8 @@ import {
 } from 'three';
 import { brainOutline, hash01, layoutFor, ringGuides, stripLayout, type Layout, type LayoutPoint } from '../layout.ts';
 import { hexToRgb } from '../themes.ts';
+import { frameOf } from './frame.ts';
+import { hullMesh } from './hulls.ts';
 import type { SceneInput } from './input.ts';
 import { nearestPoint } from './pick.ts';
 
@@ -32,6 +34,8 @@ export interface SceneOptions {
   lineDensity: number;
   labels: boolean;
   turning: boolean;
+  /** The soft hulls around each group in the clusters layout (hulls.ts). */
+  hulls: boolean;
 }
 
 export interface SceneTheme {
@@ -70,7 +74,8 @@ void main() {
   float boost = lit > 1.5 ? 1.7 : (lit < 0.5 ? 0.8 : 1.0);
   gl_PointSize = clamp(size * uSize * uScale / max(0.05, -mv.z) * boost * shown, 0.0, 96.0) * uRatio;
   vColor = color;
-  vAlpha = (lit < 0.5 ? (uAnyLit > 0.5 ? 0.1 : 0.16) : 1.0) * shown;
+  // While something is lit, the rest sit further back (0.07) than a hub's dimmed outsiders do (0.16).
+  vAlpha = (lit < 0.5 ? (uAnyLit > 0.5 ? 0.07 : 0.16) : 1.0) * shown;
 }`;
 
 const POINT_FRAG = /* glsl */ `
@@ -106,7 +111,7 @@ void main() {
   vec3 p = mix(position, target, uMix);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   vColor = color;
-  vLit = uAnyLit > 0.5 ? (lit > 1.5 ? uLitGain : 0.18) : (lit < 0.5 ? 0.2 : 1.0);
+  vLit = uAnyLit > 0.5 ? (lit > 1.5 ? uLitGain : 0.12) : (lit < 0.5 ? 0.2 : 1.0);
 }`;
 
 const LINE_FRAG = /* glsl */ `
@@ -140,6 +145,30 @@ void main() {
   float d = length(c) * 2.0;
   if (d > 1.0) discard;
   gl_FragColor = vec4(uColor, (1.0 - d) * uAlpha * vShade * uShow);
+}`;
+
+// The clusters layout's soft hulls (hulls.ts): flat shapes, each vertex with its own alpha. They fade in as the points
+// arrive, grow with them, and sit further back while something is lit.
+const HULL_VERT = /* glsl */ `
+attribute vec3 color;
+attribute float alpha;
+varying vec3 vColor;
+varying float vAlpha;
+void main() {
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vColor = color;
+  vAlpha = alpha;
+}`;
+
+const HULL_FRAG = /* glsl */ `
+uniform float uAlpha;
+uniform float uShow;
+uniform float uGrow;
+uniform float uAnyLit;
+varying vec3 vColor;
+varying float vAlpha;
+void main() {
+  gl_FragColor = vec4(vColor, vAlpha * uAlpha * uShow * uGrow * (uAnyLit > 0.5 ? 0.35 : 1.0));
 }`;
 
 // The selected point's marker: a ring around it, drawn over everything, so a selection never relies on colour alone.
@@ -213,7 +242,11 @@ export class BrainScene {
   private readonly spokeMat: ShaderMaterial;
   private readonly shellMat: ShaderMaterial;
   private readonly ringMat: ShaderMaterial;
+  private readonly hullMat: ShaderMaterial;
   private points: Points | null = null;
+  private hulls: Mesh | null = null;
+  /** The clusters places and colours the hulls were made from, so they're made again only when either changes. */
+  private hullsFrom: { pos: Float32Array; colors: Float32Array } | null = null;
   private threadLines: LineSegments | null = null;
   private linkLines: LineSegments | null = null;
   private crossLines: LineSegments | null = null;
@@ -253,7 +286,7 @@ export class BrainScene {
   /** The system asks for less motion: no turning, and moves, growth and camera glides land at once. Follows the setting live. */
   private reducedMotion: boolean;
   private readonly motionQuery: MediaQueryList | null;
-  private options: SceneOptions = { pointSize: 1, lineDensity: 0.6, labels: true, turning: true };
+  private options: SceneOptions = { pointSize: 1, lineDensity: 0.6, labels: true, turning: true, hulls: true };
   private theme: SceneTheme = { light: false, ground: '#0f1219', shell: '#8d9ab8', ink: '#e9e4d8' };
 
   private width = 1;
@@ -377,6 +410,16 @@ export class BrainScene {
     this.selectMat = lineMat(0.55);
     this.selectMat.blending = NormalBlending;
 
+    this.hullMat = new ShaderMaterial({
+      vertexShader: HULL_VERT,
+      fragmentShader: HULL_FRAG,
+      uniforms: { uAlpha: { value: 0.13 }, uShow: { value: 0 }, uGrow: { value: 1 }, uAnyLit: { value: 0 } },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      blending: AdditiveBlending,
+    });
+
     const { positions, shade } = brainOutline();
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(positions, 3));
@@ -442,7 +485,7 @@ export class BrainScene {
     this.backMat.uniforms.uGround!.value.set(...ground);
     this.backMat.uniforms.uLift!.value.set(...lift);
     const blend = theme.light ? NormalBlending : AdditiveBlending;
-    for (const m of [this.pointMat, this.threadMat, this.linkMat, this.crossMat, this.spokeMat, this.shellMat, this.ringMat]) {
+    for (const m of [this.pointMat, this.threadMat, this.linkMat, this.crossMat, this.spokeMat, this.shellMat, this.ringMat, this.hullMat]) {
       m.blending = blend;
       m.needsUpdate = true;
     }
@@ -454,6 +497,7 @@ export class BrainScene {
     this.crossMat.uniforms.uAlpha!.value = theme.light ? 0.12 : 0.08;
     this.spokeMat.uniforms.uAlpha!.value = theme.light ? 0.08 : 0.05;
     this.ringMat.uniforms.uAlpha!.value = theme.light ? 0.25 : 0.16;
+    this.hullMat.uniforms.uAlpha!.value = theme.light ? 0.16 : 0.13;
     this.markMat.uniforms.uColor!.value.set(...rgb(theme.ink));
     if (this.input) this.buildRings();
     this.selectDirty = true;
@@ -468,6 +512,7 @@ export class BrainScene {
     this.markMat.uniforms.uSize!.value = options.pointSize;
     if (densityChanged) this.applyDensity();
     this.syncLabels();
+    this.applyMix();
     this.dirty = true;
   }
 
@@ -515,6 +560,7 @@ export class BrainScene {
       this.growMs = Math.min(6000, 1600 + n * 6);
     } else this.grow = 1;
     this.pointMat.uniforms.uGrow!.value = this.grow;
+    this.hullMat.uniforms.uGrow!.value = this.grow;
     if (!this.touched) this.fit(false);
     this.dirty = true;
   }
@@ -554,9 +600,22 @@ export class BrainScene {
     const attr = new BufferAttribute(this.lit, 1);
     this.points.geometry.setAttribute('lit', attr);
     this.pointMat.uniforms.uAnyLit!.value = this.anyLit ? 1 : 0;
-    for (const m of [this.threadMat, this.linkMat, this.crossMat, this.spokeMat]) m.uniforms.uAnyLit!.value = this.anyLit ? 1 : 0;
+    for (const m of [this.threadMat, this.linkMat, this.crossMat, this.spokeMat, this.hullMat]) m.uniforms.uAnyLit!.value = this.anyLit ? 1 : 0;
     this.buildLineLit();
     this.syncLabels();
+    this.dirty = true;
+  }
+
+  /** Frames the lit points from the angle the camera has now (frame.ts); nothing when none is lit, or in the strip. */
+  frameLit(): void {
+    if (this.mode === 'strip' || !this.input || !this.anyLit) return;
+    const f = frameOf(this.layoutOf(this.layout), this.lit, FOV, this.width / this.height);
+    if (!f) return;
+    const goal = { yaw: this.orbit.yaw, pitch: this.orbit.pitch, dist: f.dist, target: new Vector3(...f.target) };
+    if (this.reducedMotion) {
+      this.orbit = goal;
+      this.goal = null;
+    } else this.goal = goal;
     this.dirty = true;
   }
 
@@ -588,6 +647,7 @@ export class BrainScene {
       if (this.grow < 1) {
         this.grow = 1;
         this.pointMat.uniforms.uGrow!.value = 1;
+        this.hullMat.uniforms.uGrow!.value = 1;
       }
     }
     this.dirty = true;
@@ -697,6 +757,38 @@ export class BrainScene {
     this.shellShow = this.shellShown ? Math.max(this.shellShow, t) : Math.min(this.shellShow, 1 - t);
     this.shellMat.uniforms.uShow!.value = this.shellShow;
     if (this.rings) this.ringMat.uniforms.uMix!.value = 1;
+    // The hulls are drawn where the points are going, so they fade in as the points arrive, and go at once on leaving.
+    if (this.hullsShown) this.buildHulls();
+    this.hullMat.uniforms.uShow!.value = this.hullsShown ? t : 0;
+    if (this.hulls) this.hulls.visible = this.hullsShown;
+  }
+
+  /** The hulls belong to the clusters layout in the full view, while the legend's Outlines switch is on. */
+  private get hullsShown(): boolean {
+    return this.options.hulls && this.layout === 'clusters' && this.mode === 'full' && !!this.input;
+  }
+
+  /** Makes the hulls from the clusters places and the points' colours, unless they're made from these already. */
+  private buildHulls(): void {
+    if (!this.input) return;
+    const pos = this.layoutOf('clusters');
+    const colors = this.input.colors;
+    if (this.hulls && this.hullsFrom?.pos === pos && this.hullsFrom.colors === colors) return;
+    const mesh = hullMesh(pos, this.input.points.map((p) => p.group), colors);
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(mesh.positions, 3));
+    g.setAttribute('color', new BufferAttribute(mesh.colors, 3));
+    g.setAttribute('alpha', new BufferAttribute(mesh.alphas, 1));
+    g.setIndex(new BufferAttribute(mesh.indices, 1));
+    if (this.hulls) {
+      this.scene.remove(this.hulls);
+      this.hulls.geometry.dispose();
+    }
+    this.hulls = new Mesh(g, this.hullMat);
+    this.hulls.frustumCulled = false;
+    this.hulls.renderOrder = 1;
+    this.scene.add(this.hulls);
+    this.hullsFrom = { pos, colors };
   }
 
   // Lines.
@@ -1149,6 +1241,7 @@ export class BrainScene {
     if (this.grow < 1) {
       this.grow = Math.min(1, (now - this.growStart) / this.growMs);
       this.pointMat.uniforms.uGrow!.value = this.grow;
+    this.hullMat.uniforms.uGrow!.value = this.grow;
       this.dirty = true;
     }
     if (this.goal) {

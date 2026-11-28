@@ -41,11 +41,13 @@ skein:
 | v0.2.0 | The organiser: the local model (default), an outside model or No AI; runs with provenance and undo; corrections; notes; review; ask |
 | v0.3.0 | The update stream: live capture and background organising of what's new; `skeinwise model` to check or fetch the local model |
 | v1.0.0 | The app: first run, the 3D brain, the reader, hubs, the timeline, themes, the command bar and settings. Agent memory over MCP, with a token for each agent. `setup`, `connect` and `doctor`. Export. Word (.docx) imports. On npm, to run with `npx` |
-| v1.1 | Work tools: read-only Gmail, Google Calendar, Todoist and Slack connectors, and the rest of [Coming in 1.1](#coming-in-11) |
+| v1.1.2 | The MCP tools that move the open app (agents in the window), and the UI revamp: questions answered with charts, provenance you can see, project cards, the folder map, a hub's versions, the AI's status and a three-tier rail |
+| Later | Work tools: read-only Gmail, Google Calendar, Todoist and Slack connectors, and the rest of [Coming later](#coming-later) |
 
-## Coming in 1.1
+## Coming later
 
-These were planned for 1.0 and moved to 1.1, so that 1.0 ships with every check it was meant to pass:
+These were planned for 1.0 and moved to a later release, so that 1.0 shipped with every check it was meant to
+pass. 1.1 brought the MCP tools and the UI revamp first.
 
 - **Work tools:** read-only Gmail, Google Calendar, Todoist and Slack connectors.
 - **More file types:** PDF, RTF, HTML and ODT. 1.0 imports Word (.docx), plain text (.txt) and Markdown (.md).
@@ -184,8 +186,8 @@ node dist/src/cli.js demo
 - [Agent memory (MCP)](docs/mcp.md): the two servers, config for each agent, and allowing an agent
 - [Security](docs/security.md): what leaves your computer, who it defends against, the Lock, agent scopes and
   redaction. To report a problem, see [SECURITY.md](SECURITY.md)
-- [Connectors](docs/connectors.md) *(1.1)*: what each one reads, its permissions, and how to make your own client
-- [The stand-in](docs/stand-in.md) *(1.1)*: rulings, the `precedent` tool, the always-ask list and grading
+- [Connectors](docs/connectors.md) *(later)*: what each one reads, its permissions, and how to make your own client
+- [The stand-in](docs/stand-in.md) *(later)*: rulings, the `precedent` tool, the always-ask list and grading
 - [Research](docs/research.md): the export formats and the landscape
 - [UI](docs/ui.md) and [features](docs/features.md): the detailed design
 - [Changelog](CHANGELOG.md): what each release changed

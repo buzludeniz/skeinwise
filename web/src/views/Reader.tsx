@@ -1,12 +1,15 @@
 // The reader: one entry with its layers, neighbours and history, or a whole thread.
 
+import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
-import { BotMessageSquare, Copy, History, Link2, Network, PencilLine, UserX } from 'lucide-preact';
+import { BotMessageSquare, Copy, History, Link2, PencilLine, Sparkles, UserX } from 'lucide-preact';
 import { changed, engineName, loadRecord, message, openEditor, openEntry, openPanel, openThread, toast } from '../actions.ts';
 import { api } from '../api.ts';
 import { entryTitle, fmtDate, plural, speakerName } from '../format.ts';
 import { renderMarkdown } from '../markdown.ts';
+import { addedLine } from '../provenance.ts';
 import { useApp } from '../store.ts';
+import '../styles/s1.css';
 import type { Brief, Entry, EntryDetail, EntryOrganised, LayerName, Thread } from '../types.ts';
 import { Button, Empty, SidePanel, TabList } from '../ui/common.tsx';
 import { tabPanel } from '../ui/tabs.ts';
@@ -48,6 +51,24 @@ function Body({ text }: { text: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useWikiLinks(ref);
   return <div class="prose body" ref={ref} dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />;
+}
+
+/**
+ * What a run added, on the accent wash under a Sparkles mark and the line naming the run (provenance.ts). The person's
+ * own words never come here: they stay on the plain panel. A group named by its line, so a screen reader hears whose
+ * words follow.
+ */
+export function AddedBand({ line, children }: { line: string; children: ComponentChildren }) {
+  const lineId = useId();
+  return (
+    <div class="s1-band" role="group" aria-labelledby={lineId}>
+      <p class="s1-band-line" id={lineId}>
+        <Sparkles size={14} class="s1-mark" aria-hidden="true" />
+        {line}
+      </p>
+      {children}
+    </div>
+  );
 }
 
 function BriefLink({ b, label }: { b: Brief; label?: string }) {
@@ -99,6 +120,8 @@ function EntryReader({ id }: { id: number }) {
   if (!detail || detail.entry.id !== id) return <p class="soft pad">Opening…</p>;
   const { entry, history, thread, before, after, similar, editedByAgent, layers, hubs } = detail;
   const written = layer === 'original' ? null : (layers.find((l) => l.layer === layer) ?? null);
+  // Who wrote the layer, for its band: null only for words of the person's own, which stay plain.
+  const writtenLine = written && addedLine(written.runId, written.engine, engineName(written.engine, written.model));
   const shown = showVersion === null ? entry.body : (history.find((v) => v.version === showVersion)?.body ?? entry.body);
   const title = entryTitle(entry, thread?.title || 'Untitled');
 
@@ -113,9 +136,12 @@ function EntryReader({ id }: { id: number }) {
           {fmtDate(entry.createdAt)} · {entry.sourceLabel}
           {entry.version > 1 && ` · version ${entry.version}`}
         </p>
+        {/* The organiser put the entry in these hubs, so the line carries its mark. */}
         {hubs.length > 0 && (
-          <p class="reader-hubs">
-            <Network size={14} aria-hidden="true" /> In{' '}
+          <p class="reader-hubs s1-marked">
+            <Sparkles size={14} class="s1-mark" aria-hidden="true" />
+            <span class="sr-only">Added by the organiser: </span>
+            In{' '}
             {hubs.map((h, i) => (
               <span key={h.id}>
                 {i > 0 && ', '}
@@ -170,12 +196,13 @@ function EntryReader({ id }: { id: number }) {
             <Body text={shown} />
           </>
         ) : written ? (
-          <>
-            <p class="band band-machine">
-              Not your words. Written by {engineName(written.engine, written.model)} in run {written.runId}.
-            </p>
+          writtenLine ? (
+            <AddedBand line={writtenLine}>
+              <Body text={written.body} />
+            </AddedBand>
+          ) : (
             <Body text={written.body} />
-          </>
+          )
         ) : (
           <Empty title={`No ${layer} layer yet`}>
             <p>Only the organiser’s layer task writes this tab. It asks the model once per entry, so it runs only when you start it.</p>
