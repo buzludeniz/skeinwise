@@ -5,7 +5,7 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's note
 
 ## [Unreleased]
 
-## [1.1.2] - 2026-11-29
+## [1.1.2] - 2026-11-28
 
 The MCP tools of 1.1 and the UI revamp.
 
@@ -36,7 +36,8 @@ The MCP tools of 1.1 and the UI revamp.
 - **The time list,** docked on the brain's canvas: the record's years and months. A month lights its points, and a
   second press clears them.
 - **The mini-brain.** On every view but Brain, a small sketch of the record's clusters over "Woven from" opens the
-  Brain.
+  Brain. It takes only spare room: in a short window it gives way first, and steps out when it would be too small to
+  read.
 
 ### Changed
 
