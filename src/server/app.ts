@@ -49,6 +49,7 @@ import {
 import { sameToken } from './token.ts';
 import { BATCH_ID, CutOff, saveUpload, TooLarge, UPLOAD_LIMIT } from './uploads.ts';
 import { viewRoutes } from './viewspec.ts';
+import { postWindow, windowStreams } from './window.ts';
 
 export interface AppContext {
   home: string;
@@ -186,8 +187,11 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
       return true;
     }
   };
+  // The pages following the agents' window tools (./window.ts). A lock ends their streams.
+  const windows = windowStreams(locked);
   const lock = (on: boolean) => {
     setLocked(home, on);
+    if (on) windows.close();
     return { locked: readAccess(home).locked };
   };
   const uploads = resolve(home, 'imports');
@@ -295,6 +299,12 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
       if (!q) throw new HttpError(400, 'Ask a question');
       if (q.length > 2000) throw new HttpError(413, 'The question is too long');
       await streamAsk(req.res, { store, home, question: q, engine: req.url.searchParams.get('engine') ?? undefined, deps: deps() });
+      return STREAMED;
+    }],
+    // The agents' window tools (src/mcp/window.ts) post here; each open page follows them on the stream.
+    ['POST', /^\/api\/window$/, async (req) => postWindow(store, windows, await req.json())],
+    ['GET', /^\/api\/window\/stream$/, (req) => {
+      windows.open(req.res);
       return STREAMED;
     }],
     ['GET', /^\/api\/ask$/, (req) => {

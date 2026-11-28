@@ -1,7 +1,7 @@
 // `skeinwise mcp`: the memory server on stdio for an AI agent, and the commands that allow agents, take them back and
 // lock them all out. An MCP client starts the server itself, from a config `skeinwise connect` writes or docs/mcp.md
-// shows; stdout then carries only protocol messages, so everything else goes to stderr. The window server
-// (windowServer) isn't served in 1.0: --window refuses with a usage error, and it is left out of the help and the docs.
+// shows; stdout then carries only protocol messages, so everything else goes to stderr. With --window it serves the
+// window tools instead (windowServer): they move the running app's view, through its POST /api/window.
 
 import { existsSync, readFileSync } from 'node:fs';
 import type { Readable } from 'node:stream';
@@ -36,6 +36,8 @@ const flag = (name: string, text: string) => `      ${name.padEnd(22)}${text}\n`
 
 export const MCP_HELP =
   line('mcp', 'Serve your record to an AI agent over stdio (setup: skeinwise connect)') +
+  flag('--window', "Serve the window tools instead: they move the app's view") +
+  flag('--port <n>', 'The port the app runs on, for --window (default 7319)') +
   line('mcp allow <agent>', 'Give an agent a token to read the record; it is shown once') +
   flag('--write', 'Let it write notes and tags too') +
   line('mcp deny <agent>', "Take an agent's token back (also: mcp revoke)") +
@@ -102,10 +104,14 @@ export function windowServer(ctx: Ctx): McpServer<WindowCtx> {
   });
 }
 
-/** Serves the memory tools on the input until it closes. 1.0 serves no window tools: --window is refused. */
+/** Serves the memory tools, or with --window the window tools, on the input until it closes. */
 export async function serveMcp(ctx: Ctx, input: Readable): Promise<number> {
-  if ((ctx.values as McpValues).window) {
-    throw new UsageError("skeinwise mcp --window isn't available in 1.0. Agents use skeinwise mcp over stdio; skeinwise connect sets one up.");
+  const values = ctx.values as McpValues;
+  if (values.window) {
+    const server = windowServer(ctx);
+    ctx.io.err(`skeinwise mcp: serving the window tools for ${ctx.home}, to the app on port ${port(values)}.\n`);
+    await serveStdio(server, input, ctx.io.out);
+    return 0;
   }
   const server = memoryServer(ctx);
   ctx.io.err(`skeinwise mcp: serving the memory tools for ${ctx.home}.\n`);
