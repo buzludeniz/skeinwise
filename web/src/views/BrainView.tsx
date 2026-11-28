@@ -16,6 +16,8 @@ import { LINE_MAKERS_LINE } from '../provenance.ts';
 import { setState, useApp } from '../store.ts';
 import type { Hit } from '../types.ts';
 import { Button, Empty, Segmented, Select, Switch } from '../ui/common.tsx';
+import { NextStepCard } from '../ui/NextStepCard.tsx';
+import { TimeList } from '../ui/TimeList.tsx';
 
 const LAYOUTS: [Layout, string][] = [
   ['brain', 'Brain'],
@@ -217,6 +219,8 @@ export function BrainView() {
       )}
 
       {model && !empty && <Legend />}
+      <NextStepCard />
+      <TimeList />
     </section>
   );
 }

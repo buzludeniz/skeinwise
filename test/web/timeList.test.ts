@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { contrast, THEMES, themeVars } from '../../web/src/themes.ts';
 import { foldYears, idsByMonth, monthLabel, monthOf, monthTotals } from '../../web/src/timeList.ts';
 import type { BrainPoint } from '../../web/src/types.ts';
 
@@ -76,5 +77,19 @@ describe('the time list', () => {
     expect(months.get('2025-03')).toBeUndefined();
     // The point without a date is in no month.
     expect([...months.values()].flat()).not.toContain(4);
+  });
+});
+
+describe('the card and the list on the canvas (styles/s6.css)', () => {
+  it.each(THEMES.map((t) => [t.name, t] as const))('%s keeps their text at AA', (_, t) => {
+    const vars = themeVars(t);
+    // The card's sentence and the list's names on the panel, a row under the pointer, and the lit month.
+    for (const bg of [t.panel, vars['--hover']!, vars['--accent-wash']!]) {
+      expect(contrast(t.ink, bg)).toBeGreaterThanOrEqual(4.5);
+      // The counts and the list's notes.
+      expect(contrast(t.inkSoft, bg)).toBeGreaterThanOrEqual(4.5);
+    }
+    // The card's button.
+    expect(contrast(t.onAccent, t.accent)).toBeGreaterThanOrEqual(4.5);
   });
 });
