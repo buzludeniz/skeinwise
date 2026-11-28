@@ -5,7 +5,7 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's note
 
 ## [Unreleased]
 
-## [1.1.2] - 2026-11-29
+## [1.1.2] - 2026-11-28
 
 The MCP tools of 1.1 and the UI revamp.
 
@@ -24,17 +24,20 @@ The MCP tools of 1.1 and the UI revamp.
   twelve-month sparkline, sources, open ends and the run that made it. Compare sets two to four side by side on one
   scale, and Rests on lights the hub's entries in the brain.
 - **Soft outlines** round each group in the Clusters layout, with an Outlines switch in the legend.
-- **The AI's status** at the foot of the rail. It opens a drawer of the runs and this month's tokens.
+- **The AI's status** at the foot of the rail. It opens a drawer of the runs and this month's tokens. In a narrow
+  window it leads More's sheet, and a dot on More shows while work goes on.
 - **The folder map.** A Map switch in Threads shows each folder as a box sized by its entries, with its count and a
   badge: new, active, quiet or left alone. A box filters Threads to its folder.
 - **A hub's versions.** A hub that later runs refreshed carries a slider under its band. An earlier version reads
   read only and says in words what the next run let go; Back to now returns.
-- **The next step** on the brain's canvas: one sentence and one button for the thing worth doing next (organise the
-  record, or review the changes waiting). Closed, it stays away until the step changes.
+- **The next step** on the brain's canvas: one sentence and one button for the thing worth doing next (add your
+  first files, organise the record, or review the changes waiting). On an empty record the brain's own empty state
+  shows it. Closed, it stays away until the step changes.
 - **The time list,** docked on the brain's canvas: the record's years and months. A month lights its points, and a
   second press clears them.
 - **The mini-brain.** On every view but Brain, a small sketch of the record's clusters over "Woven from" opens the
-  Brain.
+  Brain. It takes only spare room: in a short window it gives way first, and steps out when it would be too small to
+  read.
 
 ### Changed
 

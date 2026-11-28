@@ -10,7 +10,9 @@ import { type LiveFolder, loadConfig, parseConfigValue, saveConfig, type Config 
 export const THEMES = ['dusk', 'ink', 'slate', 'moss', 'linen', 'paper'] as const;
 export const PALETTES = ['ember', 'tide', 'lichen', 'heather', 'graphite', 'saffron', 'mono'] as const;
 export const GROUPINGS = ['project', 'folder', 'source', 'speaker'] as const;
-export const LAYOUTS = ['brain', 'rings', 'clusters'] as const;
+/** The brain view's layouts: one list for the settings, the agent window and the web's Layout type. Stream is a time
+ * layout (web/src/layouts/). */
+export const LAYOUTS = ['brain', 'rings', 'clusters', 'stream'] as const;
 export const ENGINES = ['local', 'remote', 'none'] as const;
 export const DECISIONS = ['in', 'out', 'later'] as const;
 export const TABLE_PROPS = ['time', 'folder', 'project', 'hub', 'source', 'speaker', 'tag'] as const;
