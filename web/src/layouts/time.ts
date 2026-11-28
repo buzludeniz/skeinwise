@@ -31,4 +31,9 @@ export interface TimeLayout {
   /** The guides for the same points and clock. */
   guides(points: readonly LayoutPoint[], clock: LocalClock): Guides;
   view: TimeView;
+  /**
+   * The "How to read this" box's first line, after "Place": one or two plain sentences on what the position means.
+   * Colour, size and lines read as they do in the other layouts.
+   */
+  place: string;
 }
