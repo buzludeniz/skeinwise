@@ -119,7 +119,7 @@ describe('card text', () => {
 
   it('names the run that made the hub, in sentence case', () => {
     expect(runText({ id: 9, engine: 'local', model: '/models/qwen3-4b.gguf', finishedAt: '2026-11-01T10:05:00.000Z' })).toBe('Local model qwen3-4b in run 9 on 1 Nov 2026');
-    expect(runText({ id: 12, engine: 'you', model: null, finishedAt: '2026-11-02T10:00:00.000Z' })).toBe('You in run 12 on 2 Nov 2026');
+    expect(runText({ id: 12, engine: 'you', model: null, finishedAt: '2026-11-02T10:00:00.000Z' })).toBe('Your correction in run 12 on 2 Nov 2026');
     expect(runText({ id: 13, engine: 'agent', model: null, finishedAt: null })).toBe('An agent in run 13, still running');
   });
 });

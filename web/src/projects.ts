@@ -87,10 +87,10 @@ export function openEndsText(n: number): string {
   return n ? plural(n, 'open end', 'open ends') : 'None';
 }
 
-/** "No-AI in run 7 on 20 Nov 2026"; a hub you renamed reads "You in run 12 on …". */
+/** "No-AI in run 7 on 20 Nov 2026"; a hub a correction of yours made reads "Your correction in run 12 on …". */
 export function runText(run: ProjectRun | null): string {
   if (!run) return 'Not known';
-  const who = run.engine === 'you' ? 'You' : engineLabel(run.engine, run.model && modelName(run.model));
+  const who = run.engine === 'you' ? 'Your correction' : engineLabel(run.engine, run.model && modelName(run.model));
   const when = run.finishedAt ? ` on ${fmtDate(run.finishedAt)}` : ', still running';
   return `${who.charAt(0).toUpperCase()}${who.slice(1)} in run ${run.id}${when}`;
 }
