@@ -174,7 +174,8 @@ export function ProjectCards() {
       months={months}
       max={max}
       comparing={comparing}
-      chosen={chosen.includes(p.id)}
+      // The choice outlasts switching Compare off, but shows only while comparing.
+      chosen={comparing && chosen.includes(p.id)}
       full={chosen.length >= COMPARE_MAX}
       onChoose={() => {
         refocus.current = p.id;
