@@ -1,0 +1,136 @@
+/* Project cards in Profile (ProjectCards.tsx). Colours come from the theme's tokens only. Text sits on --panel or
+   --raised in ink or soft ink, pairings the theme tests hold at AA in all six themes; the side-by-side row's wash
+   carries no text of its own. Nothing here moves, so there is no motion to turn off. */
+
+.s2-projects {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.s2-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.s2-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+}
+
+.s2-compare-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.s2-none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.s2-none p {
+  margin: 0;
+}
+
+.s2-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+/* Two to four chosen cards, one column each. A narrow window scrolls the row rather than stacking it. */
+.s2-side {
+  display: grid;
+  grid-template-columns: repeat(var(--s2-cols, 2), minmax(220px, 1fr));
+  gap: 12px;
+  padding: 12px;
+  overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--accent-wash);
+}
+
+/* Two classes, so the card's raised ground wins over .card's panel whichever stylesheet loads first. */
+.card.s2-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--raised);
+}
+
+.s2-card.chosen {
+  border-color: var(--accent);
+}
+
+.s2-card h3 {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.s2-fields {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+}
+
+.s2-field {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.s2-field dt {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.s2-field dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.s2-spark svg {
+  display: block;
+  width: 100%;
+  height: 32px;
+  overflow: visible;
+}
+
+.s2-spark-area {
+  fill: var(--accent-wash);
+  stroke: none;
+}
+
+.s2-spark-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.s2-spark-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+/* The buttons sit on each card's last line, so a row of cards lines them up. */
+.s2-actions {
+  margin-top: auto;
+}

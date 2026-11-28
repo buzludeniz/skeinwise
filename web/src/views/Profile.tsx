@@ -1,5 +1,6 @@
-// Profile: what the record says about you. The topics you return to, your projects, the people you mention, each as a
-// span from first to latest mention; and Check a claim, which finds the entries that bear on a sentence.
+// Profile: what the record says about you. The topics you return to and the people you mention, each as a span from
+// first to latest mention; your projects, the organiser's hubs, as cards (ProjectCards.tsx), with the lines of the
+// Projects tags beneath when there are any; and Check a claim, which finds the entries that bear on a sentence.
 
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Brain, ChevronDown, ChevronRight, FolderKanban, SearchCheck, Tags, Users } from 'lucide-preact';
@@ -11,6 +12,7 @@ import { snippetText } from '../markdown.ts';
 import { useApp } from '../store.ts';
 import type { Brief, ProfileLine } from '../types.ts';
 import { Button, Empty } from '../ui/common.tsx';
+import { ProjectCards } from './ProjectCards.tsx';
 
 type About = { words: ProfileLine[]; names: ProfileLine[]; projects: ProfileLine[]; entries: number };
 type Claim = { claim: string; entries: (Brief & { snippet: string })[] };
@@ -209,15 +211,10 @@ export function ProfileView() {
               </div>
             )}
             <Group icon={Tags} title="Topics you return to" lines={about.words} from={span.from} to={span.to} titles={titles} empty="No word comes up in more than one entry yet." />
-            <Group
-              icon={FolderKanban}
-              title="Projects"
-              lines={about.projects}
-              from={span.from}
-              to={span.to}
-              titles={titles}
-              empty="No projects yet. The organiser files entries into them when it runs."
-            />
+            <ProjectCards />
+            {about.projects.length > 0 && (
+              <Group icon={FolderKanban} title="Projects by tag" lines={about.projects} from={span.from} to={span.to} titles={titles} empty="" />
+            )}
             <Group icon={Users} title="People you mention" lines={about.names} from={span.from} to={span.to} titles={titles} empty="No name comes up in more than one entry yet." />
           </>
         )}
