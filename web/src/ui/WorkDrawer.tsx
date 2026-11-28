@@ -3,7 +3,7 @@
 // Pause here: a run is left to finish. The figures come from work.ts.
 
 import { X } from 'lucide-preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { refreshStatus } from '../actions.ts';
 import { api } from '../api.ts';
 import { getState, type Organiser, setState, useApp } from '../store.ts';
@@ -59,8 +59,9 @@ export function WorkDrawer({ onClose }: { onClose: () => void }) {
   }, [ticking]);
 
   // The drawer sits over everything but the dialogs, so it takes Escape first: before a side panel under it, or the
-  // brain's lit points.
-  useEffect(() => {
+  // brain's lit points. A layout effect, so the listener is there as soon as the drawer shows: an effect waits for the
+  // next frame, and an Escape pressed before then went to the panel under it.
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || escapeTaken()) return;
       e.preventDefault();
