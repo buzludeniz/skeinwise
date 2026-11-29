@@ -250,7 +250,7 @@ Groups, top to bottom:
 | AI model | **Local model** (the default: its address, the model file, a **Test** button), **Outside model** (address, model, the env var holding the key), or **No AI** |
 | Usage cap | A monthly token cap for an outside model. At the cap, runs wait for the next month |
 | Backup | A zip of the record, on demand (**Back up now**) |
-| Browsers | The browsers remembered for 30 days, with **Forget** for each and **Forget all**; **Remember this browser for 30 days** on a page opened with the token ([what it trades](security.md#opening-the-app-the-token-and-remembered-browsers)) |
+| Browsers | On a page opened with the token: the browsers remembered for 30 days, with **Forget** for each and **Forget all**, and **Remember this browser for 30 days**. On a page opened on a remembered browser's key: this browser, with **Forget**, and the rest disabled ([what it trades](security.md#opening-the-app-the-token-and-remembered-browsers)) |
 | Exclusions | Rules by source, folder or pattern; redaction before any outside model |
 | Appearance | Theme and palette |
 
