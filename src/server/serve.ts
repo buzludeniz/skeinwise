@@ -1,6 +1,5 @@
 // `skeinwise serve`: runs the app on this computer at 127.0.0.1 and prints the address with its token.
 
-import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -14,6 +13,7 @@ import type { PanelDeps } from './agent-connect.ts';
 import { createHandler } from './app.ts';
 import { readConfig } from './config.ts';
 import { AppLive } from './live.ts';
+import { openBrowser, removeServerFile, writeServerFile } from './open.ts';
 import { loadToken, newToken } from './token.ts';
 import { cleanUploads } from './uploads.ts';
 
@@ -137,6 +137,8 @@ export async function startServer(options: StartOptions): Promise<Running> {
     recordLive = false;
   }
   live.set(recordLive);
+  // For `skeinwise open`, which finds the server and its token through the record folder.
+  writeServerFile(options.home, port);
   let closed = false;
   running = {
     server,
@@ -148,6 +150,7 @@ export async function startServer(options: StartOptions): Promise<Running> {
       new Promise<void>((resolve) => {
         if (closed) return resolve();
         closed = true;
+        removeServerFile(options.home, port);
         live.stop();
         server.close(() => {
           store.db.close();
@@ -157,14 +160,6 @@ export async function startServer(options: StartOptions): Promise<Running> {
       }),
   };
   return running;
-}
-
-function openBrowser(url: string): void {
-  const [cmd, args] =
-    process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
-  const child = spawn(cmd, args, { stdio: 'ignore', detached: true });
-  child.on('error', () => undefined);
-  child.unref();
 }
 
 /** Runs `skeinwise serve [--port <n>] [--open] [--keep-token]`. Returns at once; the server keeps the process alive. */
