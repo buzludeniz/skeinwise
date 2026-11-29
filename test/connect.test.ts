@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -467,6 +467,62 @@ fs.writeFileSync(file, JSON.stringify(data));
     await expect(connect(ctx(), DEPS)).rejects.toThrow(/claude-code isn't allowed\.$/);
     expect(existsSync(join(home, 'agents.json'))).toBe(false);
     expect(readFileSync(config, 'utf8')).toBe('{"numStartups": 3}\n');
+  });
+
+  it.skipIf(process.platform === 'win32')("puts back only its own entry when claude mcp add fails, keeping Claude Code's other writes and a link", async () => {
+    // Claude Code writes its own field while claude runs, then the add fails.
+    const js = join(dir, 'claude.cjs');
+    writeFileSync(
+      js,
+      `const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+const file = path.join(process.env.CLAUDE_CONFIG_DIR || process.env.HOME, '.claude.json');
+const data = JSON.parse(fs.readFileSync(file, 'utf8') || '{}');
+if (args[1] === 'remove') {
+  if (!data.mcpServers || !data.mcpServers.skeinwise) process.exit(1);
+  delete data.mcpServers.skeinwise;
+  fs.writeFileSync(file, JSON.stringify(data));
+  process.exit(0);
+}
+if (fs.existsSync(process.env.CLAUDE_FAIL)) {
+  data.numStartups = 4;
+  fs.writeFileSync(file, JSON.stringify(data));
+  console.error('boom: config locked');
+  process.exit(1);
+}
+const env = {};
+for (let i = 0; i < args.length; i++) if (args[i] === '-e') { const [k, ...v] = args[++i].split('='); env[k] = v.join('='); }
+const dash = args.indexOf('--');
+data.mcpServers = { ...data.mcpServers, skeinwise: { command: args[dash + 1], args: args.slice(dash + 2), env } };
+fs.writeFileSync(file, JSON.stringify(data));
+`,
+    );
+    writeFileSync(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${js}" "$@"\n`);
+    chmodSync(join(bin, 'claude'), 0o755);
+    // ~/.claude.json is a link to a file kept elsewhere, as dotfile managers set it up.
+    const real = join(dir, 'dotfiles-claude.json');
+    writeFileSync(real, '{"numStartups": 3, "mcpServers": {"other": {"command": "x"}}}\n');
+    const config = join(user, '.claude.json');
+    symlinkSync(real, config);
+    const fail = join(dir, 'fail');
+    const ctx = () => {
+      const made = setupCtx(['claude-code'], { yes: true });
+      made.ctx.io.env.CLAUDE_FAIL = fail;
+      return made.ctx;
+    };
+    expect(await connect(ctx(), DEPS)).toBe(0);
+    const entry = JSON.parse(readFileSync(config, 'utf8')).mcpServers.skeinwise;
+    expect(agentOfToken(readAccess(home), entry.env.SKEINWISE_AGENT_TOKEN)).toBe('claude-code');
+
+    writeFileSync(fail, '');
+    await expect(connect(ctx(), DEPS)).rejects.toThrow(/The Skeinwise entry in .*\.claude\.json is as it was, and the token claude-code has still works\.$/);
+    expect(lstatSync(config).isSymbolicLink()).toBe(true);
+    const after = JSON.parse(readFileSync(real, 'utf8'));
+    expect(after.numStartups).toBe(4);
+    expect(after.mcpServers).toEqual({ other: { command: 'x' }, skeinwise: entry });
+    expect(agentOfToken(readAccess(home), entry.env.SKEINWISE_AGENT_TOKEN)).toBe('claude-code');
+    expectMode(real, 0o600);
   });
 
   // Owner and mode bits mean nothing to Windows' file permissions here, and root ignores them.

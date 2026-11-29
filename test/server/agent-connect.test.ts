@@ -248,11 +248,11 @@ describe.skipIf(process.platform === 'win32')('the Connect buttons (GET and POST
     try {
       const res = await api('agents/connect', { client: 'claude-code' });
       expect(res.status).toBe(502);
-      expect(res.body.error).toBe('claude mcp add failed: boom: config locked. ~/.claude.json is as it was, and the token claude-code has still works.');
+      expect(res.body.error).toBe('claude mcp add failed: boom: config locked. The Skeinwise entry in ~/.claude.json is as it was, and the token claude-code has still works.');
     } finally {
       rmSync(`${calls}.fail`);
     }
-    // claude mcp remove ran before the add that failed; the copy kept beside the file put the entry back.
+    // claude mcp remove ran before the add that failed; the entry came back from the copy kept beside the file.
     expect(readFileSync(join(home, 'agents.json'), 'utf8')).toBe(access);
     expect(readFileSync(config, 'utf8')).toBe(entry);
     expect(agentOfToken(readAccess(home), token)).toBe('claude-code');

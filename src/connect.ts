@@ -14,9 +14,10 @@
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type { Io } from './cli.ts';
 import { UsageError } from './errors.ts';
 import { type Allowed, newGrant, readAccess, saveGrant, type Scope, TOKEN_ENV } from './mcp/access.ts';
@@ -355,6 +356,35 @@ function putBack(file: string, saved: string | null): void {
   else if (existsSync(file)) unlinkSync(file);
 }
 
+/**
+ * After a failed `claude mcp add`, puts back the Skeinwise entry in Claude Code's config as the copy had it, and leaves
+ * the rest of the file as it is now: Claude Code writes that file itself, often, and the whole copy would undo whatever
+ * it wrote while claude ran. The file is replaced where a link points, so a link stays a link. When either file isn't a
+ * JSON object, the whole copy goes back.
+ */
+function putBackClaudeEntry(file: string, saved: string | null): void {
+  const read = (f: string): Record<string, unknown> | null => {
+    try {
+      const data: unknown = JSON.parse(readFileSync(f, 'utf8'));
+      return isObject(data) ? data : null;
+    } catch {
+      return null;
+    }
+  };
+  const now = existsSync(file) ? read(file) : null;
+  const before = saved ? read(saved) : {};
+  if (!now || !before) return putBack(file, saved);
+  const servers = isObject(now.mcpServers) ? { ...now.mcpServers } : {};
+  const old = isObject(before.mcpServers) ? before.mcpServers[SERVER_NAME] : undefined;
+  if (old === undefined) delete servers[SERVER_NAME];
+  else servers[SERVER_NAME] = old;
+  const merged = isObject(now.mcpServers) || Object.keys(servers).length > 0 ? { ...now, mcpServers: servers } : now;
+  const target = realpathSync(file);
+  // Nothing else changed meanwhile: the copy's own bytes.
+  if (saved && isDeepStrictEqual(merged, before)) replaceOwnerOnly(target, readFileSync(saved));
+  else replaceOwnerOnly(target, `${JSON.stringify(merged, null, 2)}\n`);
+}
+
 export interface Connected {
   agent: string;
   scope: Scope;
@@ -457,8 +487,9 @@ function save(options: ConnectOptions, p: Prepared): void {
 /**
  * Writes the agent's config with the new token, keeping a copy of the file as it was, then saves the token in
  * agents.json. Either both happen or neither: when the config can't be written, or the token can't be saved after
- * it, the config is put back from that copy (or taken away, if there was no file), agents.json is as it was, and the
- * error says so. Answers with the copy's path.
+ * it, the config is put back from that copy (or taken away, if there was no file; for Claude Code, only the Skeinwise
+ * entry goes back, see putBackClaudeEntry), agents.json is as it was, and the error says so. Answers with the copy's
+ * path.
  */
 async function writeThenSave(options: ConnectOptions, p: Prepared): Promise<string | null> {
   const plan = p.plan!;
@@ -478,7 +509,8 @@ async function writeThenSave(options: ConnectOptions, p: Prepared): Promise<stri
     let back = true;
     if (touched) {
       try {
-        putBack(plan.file, saved);
+        if (plan.kind === 'claude') putBackClaudeEntry(plan.file, saved);
+        else putBack(plan.file, saved);
       } catch {
         back = false;
       }
@@ -487,7 +519,7 @@ async function writeThenSave(options: ConnectOptions, p: Prepared): Promise<stri
       const { name, replaced } = p.allowed;
       if (!/[.!?]$/.test(err.message)) err.message += '.';
       err.message += back
-        ? ` ${plan.file} is as it was, and ${replaced ? `the token ${name} has still works` : `${name} isn't allowed`}.`
+        ? ` ${plan.kind === 'claude' ? `The Skeinwise entry in ${plan.file}` : plan.file} is as it was, and ${replaced ? `the token ${name} has still works` : `${name} isn't allowed`}.`
         : ` ${plan.file} couldn't be put back as it was${saved ? `: copy ${saved} over it` : ''}, and the token in it doesn't work.`;
     }
     throw err;
