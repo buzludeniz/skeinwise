@@ -13,6 +13,7 @@ import { confirmRequest, pendingRequests, refuseRequest } from '../mcp/requests.
 import { type ModelDeps, readServerKey } from '../organiser/model.ts';
 import { undoRun } from '../organiser/runs.ts';
 import type { Store } from '../store/store.ts';
+import { connectFromPage, connectRows, type PanelDeps } from './agent-connect.ts';
 import { streamAsk } from './ask-stream.ts';
 import { backup } from './backup.ts';
 import { cellEntries, parseFilter, tableCounts, type TableProp, tides, timelineBuckets } from './buckets.ts';
@@ -72,6 +73,8 @@ export interface AppContext {
   fetch?: typeof fetch;
   /** The most one uploaded file may hold, in bytes: 1 GB unless a test sets less. */
   uploadLimit?: number;
+  /** How the Connect buttons start Skeinwise and find claude; this process and the usual folders unless a test says. */
+  connectDeps?: PanelDeps;
 }
 
 export class HttpError extends Error {
@@ -423,6 +426,17 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
       return results;
     }],
     ['GET', /^\/api\/agents$/, () => findAgents(ctx.scanRoot)],
+    // The Connect buttons (Settings, AI agents). Never a token: see ./agent-connect.ts.
+    ['GET', /^\/api\/agents\/connect$/, () => ({ agents: connectRows(home, ctx.env ?? process.env) })],
+    ['POST', /^\/api\/agents\/connect$/, async (req) => {
+      try {
+        return connectFromPage(home, ctx.env ?? process.env, await req.json(), ctx.connectDeps);
+      } catch (error) {
+        // claude itself refusing is the agent's answer, not this server failing.
+        if (error instanceof Error && error.message.startsWith('claude mcp add failed')) throw new HttpError(502, error.message);
+        throw error;
+      }
+    }],
 
     ['GET', /^\/api\/model\/test$/, async () => {
       const { ai } = readConfig(home);

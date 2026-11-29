@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { homeDir, openHome } from '../home.ts';
 import type { Store } from '../store/store.ts';
+import type { PanelDeps } from './agent-connect.ts';
 import { createHandler } from './app.ts';
 import { readConfig } from './config.ts';
 import { AppLive } from './live.ts';
@@ -64,6 +65,10 @@ export interface StartOptions {
   keepToken?: boolean;
   /** The upload cap in bytes (tests set a small one); 1 GB otherwise. */
   uploadLimit?: number;
+  /** The environment the Connect buttons and the model engines read (HOME, PATH, keys); this process's by default. */
+  env?: NodeJS.ProcessEnv;
+  /** How the Connect buttons start Skeinwise and find claude (tests set them). */
+  connectDeps?: PanelDeps;
 }
 
 function listen(server: Server, port: number): Promise<number> {
@@ -100,6 +105,8 @@ export async function startServer(options: StartOptions): Promise<Running> {
       scanRoot,
       live,
       uploadLimit: options.uploadLimit,
+      env: options.env,
+      connectDeps: options.connectDeps,
       port: () => port,
       onQuit: () => {
         void running?.close().then(() => options.onQuit?.());

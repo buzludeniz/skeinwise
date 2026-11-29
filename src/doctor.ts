@@ -222,12 +222,12 @@ async function checkModel(home: string, env: NodeJS.ProcessEnv, deps: DoctorDeps
 }
 
 /** The skeinwise server entry in an agent's config: its command and environment, or why the file can't be read. */
-interface Entry {
+export interface Entry {
   command: string | null;
   env: Record<string, string>;
 }
 
-function readEntry(client: AgentClient, file: string): Entry | null | { unreadable: string } {
+export function readEntry(client: AgentClient, file: string): Entry | null | { unreadable: string } {
   const text = readFileSync(file, 'utf8');
   if (client.key === 'codex') {
     const lines = text.split('\n');
