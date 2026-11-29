@@ -3,7 +3,20 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AGENT_CLIENTS, type ConnectDeps, commandWord, connect, launchCommand, type SetupCtx, shellWord, windowsWord, withoutCodexEntry } from '../src/connect.ts';
+import {
+  AGENT_CLIENTS,
+  agentName,
+  type ConnectDeps,
+  commandWord,
+  connect,
+  connectAgent,
+  findClient,
+  launchCommand,
+  type SetupCtx,
+  shellWord,
+  windowsWord,
+  withoutCodexEntry,
+} from '../src/connect.ts';
 import { writeDemo } from '../src/demo/demo.ts';
 import { UsageError } from '../src/errors.ts';
 import { openHome } from '../src/home.ts';
@@ -380,6 +393,89 @@ describe('skeinwise connect', () => {
   it('names the agents it knows when given another', async () => {
     await expect(connect(setupCtx(['vim']).ctx, DEPS)).rejects.toThrow(/skeinwise connect claude-code, skeinwise connect codex, skeinwise connect cursor, skeinwise connect claude-desktop/);
     await expect(connect(setupCtx([]).ctx, DEPS)).rejects.toThrow(UsageError);
+  });
+});
+
+describe('one Claude Code account or several', () => {
+  const claudeCode = findClient('claude-code');
+
+  it('keeps claude-code for the default account and names any other config folder after it', () => {
+    expect(agentName(claudeCode, { HOME: user })).toBe('claude-code');
+    expect(agentName(claudeCode, { HOME: user, CLAUDE_CONFIG_DIR: '' })).toBe('claude-code');
+    expect(agentName(claudeCode, { HOME: user, CLAUDE_CONFIG_DIR: join(user, '.claude') })).toBe('claude-code');
+    expect(agentName(claudeCode, { HOME: user, CLAUDE_CONFIG_DIR: `${join(user, '.claude')}/` })).toBe('claude-code');
+    expect(agentName(claudeCode, { HOME: user, CLAUDE_CONFIG_DIR: join(user, '.claude-2') })).toBe('claude-code-2');
+    expect(agentName(claudeCode, { HOME: user, CLAUDE_CONFIG_DIR: join(user, '.claude-Work') })).toBe('claude-code-work');
+    expect(agentName(claudeCode, { HOME: user, CLAUDE_CONFIG_DIR: join(user, 'My Claude!') })).toBe('claude-code-my-claude');
+    // A .claude folder somewhere else gives no word of its own: a short hash of its path, the same every time.
+    const other = agentName(claudeCode, { HOME: user, CLAUDE_CONFIG_DIR: join(dir, 'elsewhere', '.claude') });
+    expect(other).toMatch(/^claude-code-[0-9a-f]{8}$/);
+    expect(agentName(claudeCode, { HOME: user, CLAUDE_CONFIG_DIR: join(dir, 'elsewhere', '.claude') })).toBe(other);
+    // Long folder names stop at the 64 characters agents.json takes, and every name is one it accepts.
+    expect(agentName(claudeCode, { HOME: user, CLAUDE_CONFIG_DIR: join(user, `.claude-${'x'.repeat(80)}`) })).toHaveLength(64);
+    // The other agents have one account each, whatever CLAUDE_CONFIG_DIR says.
+    expect(agentName(findClient('codex'), { HOME: user, CLAUDE_CONFIG_DIR: join(user, '.claude-2') })).toBe('codex');
+  });
+
+  // The fake claude is a shell script, and Windows never runs claude.
+  it.skipIf(process.platform === 'win32')("connects a second account under its own name and leaves the first account's token working", async () => {
+    fakeClaude('printf \'dir=%s\\n\' "$CLAUDE_CONFIG_DIR" >> "$CLAUDE_CALLS"');
+    const first = setupCtx(['claude-code'], { yes: true, json: true });
+    expect(await connect(first.ctx, DEPS)).toBe(0);
+    const firstToken = (first.output.json[0] as { token: string }).token;
+
+    const account2 = join(user, '.claude-2');
+    mkdirSync(account2);
+    writeFileSync(join(account2, '.claude.json'), '{"numStartups": 1}\n');
+    const second = setupCtx(['claude-code'], { yes: true });
+    second.ctx.io.env.CLAUDE_CONFIG_DIR = account2;
+    expect(await connect(second.ctx, DEPS)).toBe(0);
+
+    expect(second.output.out).toContain('Allowed claude-code-2 to read your record.');
+    expect(second.output.out).not.toContain('stops working now');
+    expect(second.output.out).toContain('skeinwise mcp deny claude-code-2');
+    expect(second.output.out).toContain(`kept at ${join(account2, '.claude.json.skeinwise-backup-20261125T100000Z')}`);
+    const access = readAccess(home);
+    expect(Object.keys(access.agents).sort()).toEqual(['claude-code', 'claude-code-2']);
+    expect(agentOfToken(access, firstToken)).toBe('claude-code');
+    // claude ran with the second account's folder, so its own config got the entry.
+    const ran = readFileSync(calls, 'utf8').trim().split('\n');
+    expect(ran.filter((l) => l.startsWith('dir='))).toEqual(['dir=', `dir=${account2}`]);
+    const secondToken = /SKEINWISE_AGENT_TOKEN=(\S+)/.exec(ran.filter((l) => l.startsWith('mcp add')).at(-1)!)![1]!;
+    expect(agentOfToken(access, secondToken)).toBe('claude-code-2');
+  });
+
+  it.skipIf(process.platform === 'win32')('answers connectAgent without the token or the setup that holds it', () => {
+    fakeClaude();
+    const env = { HOME: user, PATH: [bin, '/usr/bin', '/bin'].join(delimiter), CLAUDE_CALLS: calls };
+    const seen: string[] = [];
+    const result = connectAgent({ home, client: 'claude-code', env, write: true, now: NOW, deps: DEPS }, (c) => seen.push(c.token));
+    expect(result).toEqual({
+      client: 'claude-code',
+      label: 'Claude Code',
+      agent: 'claude-code',
+      scope: 'write',
+      replaced: false,
+      config: join(user, '.claude.json'),
+      written: true,
+      backup: null,
+    });
+    expect(JSON.stringify(result)).not.toContain('swa_');
+    expect(agentOfToken(readAccess(home), seen[0]!)).toBe('claude-code');
+  });
+
+  it.skipIf(process.platform === 'win32')('runs a claude the caller found off PATH', () => {
+    const elsewhere = join(dir, 'elsewhere');
+    mkdirSync(elsewhere);
+    fakeClaude();
+    const claude = join(elsewhere, 'claude');
+    cpSync(join(bin, 'claude'), claude);
+    rmSync(join(bin, 'claude'));
+    const env = { HOME: user, PATH: '/usr/bin:/bin', CLAUDE_CALLS: calls };
+    expect(() => connectAgent({ home, client: 'claude-code', env, write: false, now: NOW, deps: { ...DEPS, platform: 'linux' } })).toThrow(/isn't on your PATH/);
+    expect(readAccess(home).agents).toEqual({});
+    connectAgent({ home, client: 'claude-code', env, write: false, now: NOW, deps: DEPS, claude });
+    expect(readFileSync(calls, 'utf8')).toMatch(/^mcp add /m);
   });
 });
 

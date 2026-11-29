@@ -7,14 +7,18 @@
 //
 // Every path comes from the environment the command was given (HOME, APPDATA, CODEX_HOME, CLAUDE_CONFIG_DIR), never
 // from the process's own, so a test's throwaway HOME is all it ever reads or writes.
+//
+// `connect --yes` and the app's Connect button run the same connectAgent, so the two can't drift apart. Its answer
+// never holds the token: only the command line prints that, from inside the call, before anything is written.
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { Io } from './cli.ts';
 import { UsageError } from './errors.ts';
-import { allowAgent, type Scope, TOKEN_ENV } from './mcp/access.ts';
+import { type Allowed, allowAgent, type Scope, TOKEN_ENV } from './mcp/access.ts';
 import { onPath } from './model-commands.ts';
 import { safeLine } from './safe-text.ts';
 
@@ -38,7 +42,7 @@ export interface AgentClient {
   configFile: (env: NodeJS.ProcessEnv, platform?: NodeJS.Platform) => string;
 }
 
-function userHome(env: NodeJS.ProcessEnv): string {
+export function userHome(env: NodeJS.ProcessEnv): string {
   return env.HOME || env.USERPROFILE || homedir();
 }
 
@@ -69,6 +73,30 @@ export function findClient(key: string | undefined): AgentClient {
     throw new UsageError(`Name the agent to connect: ${AGENT_CLIENTS.map((c) => `skeinwise connect ${c.key}`).join(', ')}.`);
   }
   return client;
+}
+
+/** The longest name agents.json takes (checkAgentName). */
+const NAME_MAX = 64;
+
+/**
+ * The name a connect allows the agent under in agents.json. Each Claude Code account gets its own, so connecting a
+ * second account gives it a token of its own instead of replacing the first account's: `claude-code` is the default
+ * account (no CLAUDE_CONFIG_DIR, or ~/.claude), as it always has been, and any other config folder adds a word from
+ * that folder's name: ~/.claude-2 is `claude-code-2`, ~/.claude-work `claude-code-work`. A folder whose name gives no
+ * such word (a .claude folder somewhere else) gets eight letters of its path's hash, which stay the same run to run.
+ */
+export function agentName(client: AgentClient, env: NodeJS.ProcessEnv): string {
+  if (client.key !== 'claude-code' || !env.CLAUDE_CONFIG_DIR) return client.key;
+  const dir = resolve(env.CLAUDE_CONFIG_DIR);
+  if (dir === resolve(userHome(env), '.claude')) return client.key;
+  const word = basename(dir)
+    .replace(/^\.+/, '')
+    .replace(/^claude(?:[-_.]|$)/i, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9._@+-]+/g, '-')
+    .replace(/^[-._]+|[-._]+$/g, '');
+  const tail = word || createHash('sha256').update(dir).digest('hex').slice(0, 8);
+  return `${client.key}-${tail}`.slice(0, NAME_MAX).replace(/[-._]+$/, '');
 }
 
 /** How this computer starts `skeinwise mcp`. */
@@ -195,15 +223,18 @@ type Plan = { kind: 'claude'; file: string; claude: string } | { kind: 'json'; f
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Reads the agent's config file and checks Skeinwise can edit it; throws a UsageError naming the file if not. */
-function planWrite(client: AgentClient, env: NodeJS.ProcessEnv, platform: NodeJS.Platform): Plan {
+/**
+ * Reads the agent's config file and checks Skeinwise can edit it; throws a UsageError naming the file if not. `found` is
+ * a claude command the caller found off PATH (the app, started from the Dock, has a short PATH).
+ */
+function planWrite(client: AgentClient, env: NodeJS.ProcessEnv, platform: NodeJS.Platform, found?: string): Plan {
   const file = client.configFile(env, platform);
   if (client.key === 'claude-code') {
     // claude is a .cmd on Windows, and Node won't start one without a shell, whose quoting rules differ: print it there.
     if (platform === 'win32') {
       throw new UsageError("On Windows, Skeinwise doesn't run claude mcp add for you. Run the command skeinwise connect claude-code prints, in a terminal where claude works.");
     }
-    const claude = onPath('claude', env.PATH);
+    const claude = found ?? onPath('claude', env.PATH);
     if (!claude) throw new UsageError(
         "Claude Code's claude command isn't on your PATH here, so Skeinwise can't run claude mcp add for you. Run it where claude works: skeinwise connect claude-code prints it.",
       );
@@ -262,20 +293,21 @@ function writeOwnerOnly(file: string, text: string): void {
   chmodSync(file, 0o600);
 }
 
-// Reached only through a 'claude' plan, which planWrite never makes on Windows: claude is a .cmd there.
-function runClaude(io: Io, claude: string, args: string[]): void {
+// Reached only through a 'claude' plan, which planWrite never makes on Windows: claude is a .cmd there. It runs with
+// the connect's own environment, so CLAUDE_CONFIG_DIR picks the account it adds to.
+function runClaude(env: NodeJS.ProcessEnv, claude: string, args: string[]): void {
   // An entry left from an earlier connect holds a token that stops working now, so it goes first.
-  spawnSync(claude, ['mcp', 'remove', '--scope', 'user', SERVER_NAME], { env: io.env, encoding: 'utf8', timeout: 60_000 });
-  const added = spawnSync(claude, args, { env: io.env, encoding: 'utf8', timeout: 60_000 });
+  spawnSync(claude, ['mcp', 'remove', '--scope', 'user', SERVER_NAME], { env, encoding: 'utf8', timeout: 60_000 });
+  const added = spawnSync(claude, args, { env, encoding: 'utf8', timeout: 60_000 });
   if (added.status !== 0) {
     const said = safeLine(`${added.stderr ?? ''} ${added.stdout ?? ''}`.trim()).slice(0, 500);
     throw new Error(`claude mcp add failed${added.error ? ` (${added.error.message})` : ''}${said ? `: ${said}` : ''}`);
   }
 }
 
-function write(io: Io, plan: Plan, launch: Launch, env: Record<string, string>, now: string): string | null {
+function write(spawnEnv: NodeJS.ProcessEnv, plan: Plan, launch: Launch, env: Record<string, string>, now: string): string | null {
   const saved = backup(plan.file, now);
-  if (plan.kind === 'claude') runClaude(io, plan.claude, claudeAddArgs(launch, env));
+  if (plan.kind === 'claude') runClaude(spawnEnv, plan.claude, claudeAddArgs(launch, env));
   else if (plan.kind === 'toml') {
     const base = plan.text.replace(/\s*$/, '');
     writeOwnerOnly(plan.file, `${base ? `${base}\n\n` : ''}${codexBlock(launch, env)}`);
@@ -299,63 +331,156 @@ export interface Connected {
   backup: string | null;
 }
 
-/** `skeinwise connect <agent> [--write] [--yes] [--json]`. */
-export async function connect(ctx: SetupCtx, deps: ConnectDeps = defaultDeps()): Promise<number> {
-  const client = findClient(ctx.args.length === 1 ? ctx.args[0] : undefined);
-  const { io } = ctx;
-  const now = (io.now ?? (() => new Date().toISOString()))();
-  const launch = launchCommand(io.env, deps);
+/** One connect: which agent, for which record, from which environment. */
+export interface ConnectOptions {
+  /** The record folder. */
+  home: string;
+  /** One of AGENT_CLIENTS' keys. */
+  client: string;
+  /** Where the agent's config, the commands and the account (CLAUDE_CONFIG_DIR) come from; `claude` runs with it. */
+  env: NodeJS.ProcessEnv;
+  /** Allow the agent to write (notes, tags), not only read. */
+  write: boolean;
+  now: string;
+  deps?: ConnectDeps;
+  /** Claude Code's claude command when the caller found it off PATH; otherwise PATH is searched. */
+  claude?: string;
+}
 
-  // With --yes the file must be editable before the token changes; asked, an uneditable file only means no question.
+/** What connectAgent did, without the token or the setup that holds it. */
+export interface ConnectResult {
+  client: ClientKey;
+  label: string;
+  agent: string;
+  scope: Scope;
+  /** The agent was allowed before, and its earlier token stopped working. */
+  replaced: boolean;
+  config: string;
+  written: true;
+  /** Where the config file as it was is kept, or null when there was no file. */
+  backup: string | null;
+}
+
+/** A connect up to the moment before writing: the agent is allowed and its new token is in `setup`. */
+interface Prepared {
+  client: AgentClient;
+  options: ConnectOptions;
+  launch: Launch;
+  plan: Plan | null;
+  /** Why the config can't be written, when the caller let that pass (a question that won't be asked). */
+  unwritable: string | null;
+  allowed: Allowed;
+  serverEnv: Record<string, string>;
+  file: string;
+  setup: string;
+}
+
+/** Checks, then allows the agent. With `mustWrite`, a config that can't be written stops it before the token changes. */
+function prepare(options: ConnectOptions, mustWrite: boolean): Prepared {
+  const client = findClient(options.client);
+  const deps = options.deps ?? defaultDeps();
+  const platform = deps.platform ?? process.platform;
+  const launch = launchCommand(options.env, deps);
+
   let plan: Plan | null = null;
   let unwritable: string | null = null;
   try {
-    plan = planWrite(client, io.env, deps.platform ?? process.platform);
+    plan = planWrite(client, options.env, platform, options.claude);
   } catch (err) {
-    if (ctx.values.yes || !(err instanceof UsageError)) throw err;
+    if (mustWrite || !(err instanceof UsageError)) throw err;
     unwritable = err.message;
   }
 
-  mkdirSync(ctx.home, { recursive: true, mode: 0o700 });
-  const allowed = allowAgent(ctx.home, client.key, now, ctx.values.write ? 'write' : 'read');
-  const env = serverEnv(io.env, allowed.token, deps.platform ?? process.platform);
-  const file = client.configFile(io.env, deps.platform ?? process.platform);
+  mkdirSync(options.home, { recursive: true, mode: 0o700 });
+  const allowed = allowAgent(options.home, agentName(client, options.env), options.now, options.write ? 'write' : 'read');
+  const env = serverEnv(options.env, allowed.token, platform);
   const setup =
     client.key === 'claude-code'
-      ? `claude ${claudeAddArgs(launch, env).map((w) => commandWord(w, deps.platform ?? process.platform)).join(' ')}`
+      ? `claude ${claudeAddArgs(launch, env).map((w) => commandWord(w, platform)).join(' ')}`
       : client.key === 'codex'
         ? codexBlock(launch, env)
         : `${JSON.stringify({ mcpServers: { [SERVER_NAME]: jsonEntry(launch, env) } }, null, 2)}\n`;
+  return { client, options, launch, plan, unwritable, allowed, serverEnv: env, file: client.configFile(options.env, platform), setup };
+}
 
-  const result: Connected = { agent: allowed.name, scope: allowed.scope, token: allowed.token, replaced: allowed.replaced, config: file, setup, written: false, backup: null };
+function connected(p: Prepared): Connected {
+  const { name, scope, token, replaced } = p.allowed;
+  return { agent: name, scope, token, replaced, config: p.file, setup: p.setup, written: false, backup: null };
+}
+
+/**
+ * What `skeinwise connect <agent> --yes [--write]` does: allows the agent with a new token and writes the config that
+ * starts `skeinwise mcp` with it, keeping a copy of the file as it was. A config it can't edit safely is refused before
+ * the token changes. `shown` sees the token and the setup before anything is written, for the command line to print;
+ * the answer never holds either.
+ */
+export function connectAgent(options: ConnectOptions, shown?: (connected: Connected) => void): ConnectResult {
+  const p = prepare(options, true);
+  shown?.(connected(p));
+  const saved = write(options.env, p.plan!, p.launch, p.serverEnv, options.now);
+  const { name, scope, replaced } = p.allowed;
+  return { client: p.client.key, label: p.client.label, agent: name, scope, replaced, config: p.file, written: true, backup: saved };
+}
+
+/** `skeinwise connect <agent> [--write] [--yes] [--json]`. */
+export async function connect(ctx: SetupCtx, deps: ConnectDeps = defaultDeps()): Promise<number> {
+  const { io } = ctx;
+  const options: ConnectOptions = {
+    home: ctx.home,
+    client: findClient(ctx.args.length === 1 ? ctx.args[0] : undefined).key,
+    env: io.env,
+    write: Boolean(ctx.values.write),
+    now: (io.now ?? (() => new Date().toISOString()))(),
+    deps,
+  };
   const say = (t: string) => {
     if (!ctx.values.json) io.out(t);
   };
-
-  const can = allowed.scope === 'write' ? 'read and write' : 'read';
-  say(`Allowed ${allowed.name} to ${can} your record${allowed.replaced ? '; the token it had before stops working now' : ''}.\n\n`);
-  if (client.key === 'claude-code') say(`Add Skeinwise to Claude Code with:\n\n  ${setup}\n\n`);
-  else say(`Add this to ${file}${client.key === 'claude-desktop' ? ', then restart Claude' : ''}:\n\n${setup}\n`);
-  say(`The token in it (${TOKEN_ENV}) works like a password: don't commit it or paste it anywhere else.\n`);
-
-  let go = Boolean(ctx.values.yes);
-  if (!go && plan && !ctx.values.json && io.ask) {
-    const question = client.key === 'claude-code' ? 'Run it now?' : `Write it to ${file}? A copy of the file as it is now is kept beside it.`;
-    const answer = await io.ask(`${question} (y/N) `);
-    go = answer !== null && /^y(es)?$/i.test(answer.trim());
-  }
-  if (go && plan) {
-    result.backup = write(io, plan, launch, env, now);
-    result.written = true;
-    say(client.key === 'claude-code' ? '\nAdded to Claude Code.' : `\nWrote ${file}.`);
+  const intro = (result: Connected, client: AgentClient) => {
+    const can = result.scope === 'write' ? 'read and write' : 'read';
+    say(`Allowed ${result.agent} to ${can} your record${result.replaced ? '; the token it had before stops working now' : ''}.\n\n`);
+    if (client.key === 'claude-code') say(`Add Skeinwise to Claude Code with:\n\n  ${result.setup}\n\n`);
+    else say(`Add this to ${result.config}${client.key === 'claude-desktop' ? ', then restart Claude' : ''}:\n\n${result.setup}\n`);
+    say(`The token in it (${TOKEN_ENV}) works like a password: don't commit it or paste it anywhere else.\n`);
+  };
+  const written = (result: Connected, client: AgentClient) => {
+    say(client.key === 'claude-code' ? '\nAdded to Claude Code.' : `\nWrote ${result.config}.`);
     say(result.backup ? ` The file as it was is kept at ${result.backup}.\n` : '\n');
     say(`Start a new ${client.label} session${client.key === 'claude-desktop' ? ' (restart Claude)' : ''} and ask it something about your notes.\n`);
-  } else if (unwritable) {
-    say(`\n${unwritable}\n`);
+  };
+
+  const client = findClient(options.client);
+  let result: Connected;
+  if (ctx.values.yes) {
+    let shown: Connected | undefined;
+    const done = connectAgent(options, (c) => {
+      shown = c;
+      intro(c, client);
+    });
+    result = { ...shown!, written: true, backup: done.backup };
+    written(result, client);
   } else {
-    say(`\nOr let Skeinwise ${client.key === 'claude-code' ? 'run it' : 'write it'} for you: skeinwise connect ${client.key} --yes${ctx.values.write ? ' --write' : ''}\n`);
+    // Asked, an uneditable file only means no question.
+    const p = prepare(options, false);
+    result = connected(p);
+    intro(result, client);
+    let go = false;
+    if (p.plan && !ctx.values.json && io.ask) {
+      const question = client.key === 'claude-code' ? 'Run it now?' : `Write it to ${p.file}? A copy of the file as it is now is kept beside it.`;
+      const answer = await io.ask(`${question} (y/N) `);
+      go = answer !== null && /^y(es)?$/i.test(answer.trim());
+    }
+    if (go && p.plan) {
+      result.backup = write(io.env, p.plan, p.launch, p.serverEnv, options.now);
+      result.written = true;
+      written(result, client);
+    } else if (p.unwritable) {
+      say(`\n${p.unwritable}\n`);
+    } else {
+      say(`\nOr let Skeinwise ${client.key === 'claude-code' ? 'run it' : 'write it'} for you: skeinwise connect ${client.key} --yes${ctx.values.write ? ' --write' : ''}\n`);
+    }
   }
-  say(`What ${allowed.name} asks for and gets: skeinwise mcp log. Take its token back: skeinwise mcp deny ${allowed.name}\n`);
+  say(`What ${result.agent} asks for and gets: skeinwise mcp log. Take its token back: skeinwise mcp deny ${result.agent}\n`);
   if (ctx.values.json) ctx.json(result);
   return 0;
 }
