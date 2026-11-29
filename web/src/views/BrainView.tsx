@@ -29,6 +29,7 @@ const LAYOUTS: [Layout, string][] = [
   ['clusters', 'Clusters'],
   ['stream', 'Stream'],
   ['clock', 'Week clock'],
+  ['calendar', 'Calendar'],
 ];
 
 /** The layouts whose box opens by itself: the ones laid out by time, which are read differently from the rest. */

@@ -246,7 +246,7 @@ export const WINDOW_TOOLS: Tool<WindowCtx>[] = [
     name: 'set_layout',
     title: 'Set the brain layout',
     description:
-      "Switch the brain view's layout (brain, rings for the Activity layout, clusters, stream: the record left to right in time, a band per colour group, or clock: the Week clock, each entry at its hour of the day and its day of the week) and, if given, what colours the points.",
+      "Switch the brain view's layout (brain, rings for the Activity layout, clusters, stream: the record left to right in time, a band per colour group, clock: the Week clock, each entry at its hour of the day and its day of the week, or calendar: a band per year, its weeks left to right, each day a column as tall as it was busy) and, if given, what colours the points.",
     inputSchema: {
       type: 'object',
       properties: { layout: { type: 'string', enum: [...LAYOUTS] }, grouping: { type: 'string', enum: [...GROUPINGS] }, reason: REASON },

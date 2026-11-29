@@ -5,6 +5,7 @@
 
 import { LocalClock, serverZone } from '../../../src/server/questions.ts';
 import type { Layout } from '../layout.ts';
+import { calendar } from './calendar.ts';
 // Renamed here: `clock` below is the browser's LocalClock.
 import { clock as weekClock } from './clock.ts';
 import { stream } from './stream.ts';
@@ -18,6 +19,9 @@ export const TIME_LAYOUTS = {
   },
   get clock(): TimeLayout {
     return weekClock;
+  },
+  get calendar(): TimeLayout {
+    return calendar;
   },
 } satisfies Record<string, TimeLayout>;
 
