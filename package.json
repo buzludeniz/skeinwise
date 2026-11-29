@@ -1,6 +1,6 @@
 {
   "name": "skeinwise",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "A second brain that organises itself from your AI chats and notes. Local first, works with no AI or a small local model.",
   "license": "MIT",
   "author": "Deniz Ikili",

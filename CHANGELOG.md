@@ -5,6 +5,29 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's note
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-11-28
+
+Three time layouts for the brain: Stream, Week clock and Calendar.
+
+### Added
+
+- **Stream.** Time runs left to right, oldest on the left, with a column for each month (or each day, in a record
+  under three months long). Each colour group is one band, thick where that group wrote a lot, and the years are
+  marked along the bottom. The camera holds still, facing the stream.
+- **Week clock.** Each entry sits at its hour of the day (midnight at the top, running clockwise) and on its day of
+  the week (Monday is the innermost ring). The busier an hour, the higher its points rise. The hours and days are
+  labelled around the clock.
+- **Calendar.** A band for each year, newest in front, with its weeks running left to right. Each day is a column,
+  as tall as that day was busy, and month initials mark the weeks.
+- **How to read this.** On each time layout, a button beside the Layout bar says what place, height and colour mean
+  in that layout. On the time layouts a concept hub sits at its newest dated entry.
+- **The command bar** opens each one by name: type "stream", "clock" or "calendar".
+- **Agents can switch to them.** `set_layout` takes `stream`, `clock` and `calendar` as well as `brain`, `rings` and
+  `clusters`.
+- **Six layouts on a phone.** In a narrow window the layout buttons take smaller text and tighter spacing, and How to
+  read this shows only its icon: at 390 pixels all six layouts and the button fit on one line. On a narrower phone
+  the layouts scroll sideways inside the bar, and the button stays in sight.
+
 ## [1.1.2] - 2026-11-28
 
 The MCP tools of 1.1 and the UI revamp.
@@ -133,7 +156,8 @@ The record and the command line.
 - Dedupe and versions: importing again skips what is already in the record, and changed text becomes a new version.
 - Full-text search, the `skeinwise` command and an invented demo record.
 
-[Unreleased]: https://github.com/buzludeniz/skeinwise/compare/v1.1.2...HEAD
+[Unreleased]: https://github.com/buzludeniz/skeinwise/compare/v1.1.3...HEAD
+[1.1.3]: https://github.com/buzludeniz/skeinwise/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/buzludeniz/skeinwise/compare/v1.0.0...v1.1.2
 [1.0.0]: https://github.com/buzludeniz/skeinwise/compare/v0.3.0...v1.0.0
 [1.0.0-rc.1]: https://www.npmjs.com/package/skeinwise/v/1.0.0-rc.1
