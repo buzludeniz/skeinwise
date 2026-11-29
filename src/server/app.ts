@@ -15,7 +15,7 @@ import { confirmRequest, pendingRequests, refuseRequest } from '../mcp/requests.
 import { type ModelDeps, readServerKey } from '../organiser/model.ts';
 import { undoRun } from '../organiser/runs.ts';
 import type { Store } from '../store/store.ts';
-import { connectFromPage, connectRows, type PanelDeps } from './agent-connect.ts';
+import { connectFromPage, connectRows, NotOnThisComputer, type PanelDeps } from './agent-connect.ts';
 import { browserOfCookie, forgetAllBrowsers, forgetBrowser, forgetCookie, listBrowsers, recordId, rememberBrowser, rememberCookie } from './browsers.ts';
 import { streamAsk } from './ask-stream.ts';
 import { backup } from './backup.ts';
@@ -616,6 +616,7 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
       try {
         return await connectFromPage(home, ctx.env ?? process.env, await req.json(), ctx.connectDeps);
       } catch (error) {
+        if (error instanceof NotOnThisComputer) throw new HttpError(409, error.message);
         // claude itself refusing is the agent's answer, not this server failing.
         if (error instanceof Error && error.message.startsWith('claude mcp add failed')) throw new HttpError(502, error.message);
         throw error;

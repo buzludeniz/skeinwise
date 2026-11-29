@@ -259,6 +259,16 @@ describe.skipIf(process.platform === 'win32')('the Connect buttons (GET and POST
     expect(rowOf(await rows(), 'claude-code').tokenState).toBe('live');
   });
 
+  it("answers 409 for an agent its row didn't find, and writes nothing", async () => {
+    expect(rowOf(await rows(), 'codex').found).toBe(false);
+    const before = readFileSync(join(home, 'agents.json'), 'utf8');
+    const res = await api('agents/connect', { client: 'codex', write: true });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/^Codex isn't on this computer, so there is nothing to connect\./);
+    expect(readFileSync(join(home, 'agents.json'), 'utf8')).toBe(before);
+    expect(existsSync(join(user, '.codex'))).toBe(false);
+  });
+
   it('never sends a token or a token hash to the page', () => {
     const hashes = Object.values(readAccess(home).agents).map((a) => a.tokenHash);
     expect(hashes.length).toBeGreaterThan(0);

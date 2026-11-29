@@ -68,6 +68,9 @@ export interface PanelDeps extends Partial<ConnectDeps> {
   claudeDirs?: string[];
 }
 
+/** A connect the page asked for an agent the rows say isn't on this computer: answered 409, and nothing is written. */
+export class NotOnThisComputer extends Error {}
+
 /** A Claude Code account folder: .claude-<something> directly in the home folder. */
 const ACCOUNT = /^\.claude-[^/\\]+$/;
 
@@ -183,7 +186,8 @@ export function connectRows(home: string, env: NodeJS.ProcessEnv): ConnectRow[] 
 /**
  * POST /api/agents/connect {client, account?, write?}: connects one row as `skeinwise connect <client> --yes [--write]`
  * would, with CLAUDE_CONFIG_DIR set for the account. The account must be one connectRows lists, so the page can't point
- * the connect at any other folder.
+ * the connect at any other folder, and the agent must be one its row found on this computer, so the page can't make a
+ * config, and a token, for an agent that isn't here.
  */
 export async function connectFromPage(home: string, base: NodeJS.ProcessEnv, body: Record<string, unknown>, deps: PanelDeps = {}): Promise<PageConnected> {
   const client = findClient(typeof body.client === 'string' ? body.client : undefined);
@@ -195,6 +199,9 @@ export async function connectFromPage(home: string, base: NodeJS.ProcessEnv, bod
     }
   }
   if (body.write !== undefined && typeof body.write !== 'boolean') throw new UsageError('write is true or false.');
+  if (!row(home, base, client, account).found) {
+    throw new NotOnThisComputer(`${client.label} isn't on this computer, so there is nothing to connect. Install it, open it once, then try again.`);
+  }
   const env = rowEnv(base, home, client, account);
   const claude = client.key === 'claude-code' ? (onPath('claude', [env.PATH ?? '', ...claudeDirs(env, deps)].join(delimiter)) ?? undefined) : undefined;
   const defaults: ConnectDeps = { script: process.argv[1] ?? '', node: process.execPath };
