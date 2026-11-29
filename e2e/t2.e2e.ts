@@ -2,7 +2,7 @@
 // the hour labels round the rim and the weekdays up the midnight spoke, and the How to read this box with Week clock's
 // Place line, with the camera holding still; leaving it takes the labels away. The command bar and an agent's
 // set_layout land it too. axe finds nothing serious or critical in it, in a dark theme and a light one, wide and
-// compact, where all five layouts and the box's button fit the width.
+// compact, where all six layouts and the box's button fit the width.
 //
 // The page sees its own settings: past the first run, on Clusters, in the theme a test asks for. A layout chosen here
 // is answered without reaching the server, so the record's saved layout, which other tests open on, never changes.
@@ -194,7 +194,7 @@ for (const [theme, name] of [
         const errors = await openBrain(page, 'clock', 'reduce', theme);
         await expect(clockLabels(page).first()).toBeAttached();
         await expect(readingBox(page)).toBeVisible();
-        // All five layouts and the box's button fit the width, with nothing scrolled out of sight (t2.css).
+        // All six layouts and the box's button fit the width, with nothing scrolled out of sight (t2.css).
         const layoutBar = page.locator('.brain-layouts');
         for (const radio of await layoutBar.getByRole('radio').all()) await expect(radio).toBeInViewport({ ratio: 1 });
         await expect(layoutBar.getByRole('button', { name: 'How to read this' })).toBeInViewport({ ratio: 1 });
