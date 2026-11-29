@@ -4,7 +4,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { BotMessageSquare, Copy, History, Link2, PencilLine, Sparkles, UserX } from 'lucide-preact';
 import { changed, engineName, loadRecord, message, openEditor, openEntry, openPanel, openThread, toast } from '../actions.ts';
-import { api } from '../api.ts';
+import { api, hasToken } from '../api.ts';
 import { entryTitle, fmtDate, plural, speakerName } from '../format.ts';
 import { renderMarkdown } from '../markdown.ts';
 import { addedLine } from '../provenance.ts';
@@ -13,6 +13,7 @@ import '../styles/s1.css';
 import type { Brief, Entry, EntryDetail, EntryOrganised, LayerName, Thread } from '../types.ts';
 import { Button, Empty, SidePanel, TabList } from '../ui/common.tsx';
 import { tabPanel } from '../ui/tabs.ts';
+import { TokenOnlyNote } from '../ui/TokenOnly.tsx';
 import { OrganiseButton } from './Organiser.tsx';
 
 type ReaderTarget = { kind: 'entry'; id: number } | { kind: 'thread'; id: number; focus?: number };
@@ -300,8 +301,10 @@ function ThreadReader({ id, focus }: { id: number; focus?: number }) {
         </p>
       </header>
       {thread.notMine && <p class="band">Marked not mine: this thread is left out of the brain, search, Profile and Stats.</p>}
+      {/* A remembered browser's key may leave a thread out but not bring it back (src/server/app.ts). */}
+      {thread.notMine && !hasToken() && <TokenOnlyNote />}
       <div class="reader-actions">
-        <Button icon={UserX} small aria-pressed={thread.notMine} onClick={() => void setNotMine(!thread.notMine)}>
+        <Button icon={UserX} small aria-pressed={thread.notMine} disabled={thread.notMine && !hasToken()} onClick={() => void setNotMine(!thread.notMine)}>
           {thread.notMine ? 'Mine after all' : 'Not mine'}
         </Button>
         {focus !== undefined && (

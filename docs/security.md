@@ -73,7 +73,8 @@ read it in the process list:
 
 A code works once, within 60 seconds, and the server keeps only its SHA-256, in memory. It is on the opener's command
 line for that minute, so a program watching the process list could trade it first. Your page then can't trade it: it
-says the address has run out, and you know something else used it.
+says the address has run out. If you didn't open it yourself, something else may hold the token, which works until
+`serve` makes a new one: restart `skeinwise serve` without `--keep-token`.
 
 ### Remembered browsers
 
@@ -87,9 +88,12 @@ use: anyone at that account's browser can then open your record.
 - **What the key may do.** Read, search and ask; the everyday changes: notes, imports, review, tasks and views; and
   how the page looks. Each route it may use is listed in the server (`COOKIE_ROUTES` in `src/server/app.ts`), and
   everything else needs the token.
-- **What only the token may do.** Connect an agent, unlock, remember a browser (so a key can't stretch its own 30
-  days), see or forget the other remembered browsers, and change the model and where words go, the usage cap,
-  exclusions or Live capture. A page opened on the key alone shows these disabled, with the way back: `skeinwise open`.
+- **What only the token may do.** Connect an agent, unlock, quit, remember a browser (so a key can't stretch its own
+  30 days), see or forget the other remembered browsers, and change the model and where words go, the usage cap,
+  exclusions, a source's status or Live capture. A key may mark a thread not mine, but only the token takes that back.
+  Each of these would let a key reach more than it can: words kept from agents, or the token itself, which a program
+  that stopped the app could wait for on its port. A page opened on the key alone shows these disabled, with the way
+  back: `skeinwise open`.
 - **How it ends.** After 30 days, or when you forget it under Settings, Browsers. A page opened on a key shows that
   browser and can forget it. A page opened with the token lists every remembered browser, with Forget for each and
   Forget all. A forgotten key stops working at once.
@@ -103,9 +107,10 @@ What the key keeps out, and what it doesn't:
 - **It is a password for the record, held by your browser.** A program running as you can read the token file anyway,
   but the key is a second way in, and not only for programs that run as you. Browsers send a cookie to every port of
   127.0.0.1, so any program serving pages there gets the key when your browser opens one of its pages. One that waits
-  on the app's port while the app is stopped gets it the next time you open the bare address. Whoever has the key can
+  on the app's port while the app is stopped gets it the next time you open the bare address, and the token if you
+  open the full address (`skeinwise open` checks the server first, so use it after a restart). Whoever has the key can
   read and use the record until you forget the browser or the 30 days end. They can't connect agents, change what
-  agents may do, unlock or make a new key: those need the token.
+  agents may do, stop the app, unlock or make a new key: those need the token.
 - If you think the key has leaked, forget the browser, or open the app with the token and use Forget all.
 
 The desktop app *(later)* holds the token itself, so it won't need a remembered browser or its cookie.

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { main } from '../../src/cli.ts';
 import { loadConfig, saveConfig } from '../../src/config.ts';
+import { CODE_RUN_OUT } from '../../src/server/app.ts';
 import { recordId } from '../../src/server/browsers.ts';
 import { CODE_SECONDS, identityProof, OpenCodes, provesToken } from '../../src/server/open-codes.ts';
 import { openFromArgs, readServerFile, writeServerFile } from '../../src/server/open.ts';
@@ -89,7 +90,8 @@ describe('skeinwise open', () => {
     const again = await trade(codeOf(opened[0]!));
     expect(again.status).toBe(403);
     expect(again.body.token).toBeUndefined();
-    expect(again.body.error).toBe('This address worked once and has run out. Run skeinwise open again.');
+    expect(again.body.error).toBe(CODE_RUN_OUT);
+    expect(CODE_RUN_OUT).toContain('without --keep-token');
     expect((await trade('0'.repeat(64))).status).toBe(403);
     expect((await trade(null)).status).toBe(403);
     // Only a page's POST trades it: no Origin, or another page's, gets nothing and uses nothing up.

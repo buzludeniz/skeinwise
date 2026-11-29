@@ -123,10 +123,10 @@ const JSON_LIMIT = 2 * 1024 * 1024;
  * not the Sec-Fetch-Site check, is what limits it.
  */
 export const COOKIE_ROUTES: readonly string[] = [
-  // The app itself. Locking only takes access away; quitting stops the server.
+  // The app itself. Locking only takes access away. Quitting needs the token: a key that could stop the server could
+  // then wait on its port for the next page opened with the token.
   'GET /api/status',
   'POST /api/lock',
-  'POST /api/quit',
   'GET /api/settings',
   'PUT /api/settings',
   'GET /api/stats',
@@ -167,8 +167,9 @@ export const COOKIE_ROUTES: readonly string[] = [
   'GET /api/pa/tasks',
   'GET /api/pa/reminders',
   // Using it: notes, imports, the organiser and its corrections, agents' waiting requests, the assistant, views.
-  'POST /api/sources/:n',
+  // A source's status is token-only: it would bring back one left out with `skeinwise exclude`.
   'PUT /api/entries/:n',
+  // Marking a thread not mine, but not taking that back: the handler checks.
   'POST /api/threads/:n/not-mine',
   'POST /api/notes',
   'POST /api/daily',
@@ -206,9 +207,16 @@ export const COOKIE_ROUTES: readonly string[] = [
 
 /**
  * The settings a remembered browser may change: how the page looks and what it shows. The rest (the model and where
- * words go, the usage cap, exclusions, Live capture, sync, proof of date) needs the token.
+ * words go, the usage cap, exclusions, Live capture (`recordLive`), sync, proof of date) needs the token.
  */
-export const COOKIE_SETTINGS: readonly string[] = ['firstRunDone', 'recordLive', 'appearance', 'brain', 'agents', 'bringIn', 'lab', 'backup'];
+export const COOKIE_SETTINGS: readonly string[] = ['firstRunDone', 'appearance', 'brain', 'agents', 'bringIn', 'lab', 'backup'];
+
+/**
+ * A one-time code that was used or is over a minute old. If it wasn't you, something else traded it for the token, which
+ * works until serve makes a new one: `--keep-token` keeps it.
+ */
+export const CODE_RUN_OUT =
+  "This address worked once and has run out. Run skeinwise open again. If you didn't open it yourself, restart skeinwise serve without --keep-token, so the token something else may hold stops working.";
 
 /** The answer to a remembered browser asking for something only the token may do; the page shows the same line. */
 export const TOKEN_ONLY = 'To change this, open Skeinwise with `skeinwise open`.';
@@ -429,6 +437,8 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
     ['POST', /^\/api\/threads\/(\d+)\/not-mine$/, async (req) => {
       const { notMine } = await req.json();
       if (typeof notMine !== 'boolean') throw new HttpError(400, 'notMine must be true or false');
+      // A key may leave a thread out, never bring one back: that would show words its owner kept from agents.
+      if (req.via === 'browser' && !notMine) throw new HttpError(403, TOKEN_ONLY);
       store.setNotMine(id(req.params[0]), notMine);
       return store.getThread(id(req.params[0]));
     }],
@@ -829,7 +839,7 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
       if (url.pathname === '/api/code' && method === 'POST') {
         // Only the page trades a code: a browser sends an Origin with every POST, and it matched above.
         if (!origin || !fromThisPage(raw)) throw new HttpError(403, FROM_PAGE);
-        if (!codes.take((await readJson(raw)).code)) throw new HttpError(403, 'This address worked once and has run out. Run skeinwise open again.');
+        if (!codes.take((await readJson(raw)).code)) throw new HttpError(403, CODE_RUN_OUT);
         send(raw, res, 200, { token: ctx.token });
         return;
       }

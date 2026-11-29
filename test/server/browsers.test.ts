@@ -230,6 +230,10 @@ describe('remembering a browser', () => {
       ['POST', `browsers/${other.id}/forget`, {}],
       ['POST', 'browsers/forget', {}],
       ['POST', 'open-code', {}],
+      // Stopping the app would let something else wait on its port for the token; a source's status would bring back
+      // one left out with skeinwise exclude.
+      ['POST', 'quit', {}],
+      ['POST', 'sources/1', { status: 'in' }],
     ] as const) {
       const answer = await call(method, path, method === 'GET' ? cookie(key) : asCookie, body);
       expect([path, answer.status, answer.body.error]).toEqual([path, 403, TOKEN_ONLY]);
@@ -242,7 +246,7 @@ describe('remembering a browser', () => {
     const before = (await call('GET', 'settings', cookie(key))).body;
     const refused = await call('PUT', 'settings', asCookie, { firstRunDone: true, usageCap: { monthlyTokens: 1 } });
     expect([refused.status, refused.body.error]).toEqual([403, TOKEN_ONLY]);
-    for (const patch of [{ exclusions: { rules: [] } }, { ai: { local: { address: 'http://127.0.0.1:1', model: 'x' } } }, { proofOfDate: true }, { sync: { folder: '/x' } }, { live: { organise: true } }]) {
+    for (const patch of [{ exclusions: { rules: [] } }, { ai: { local: { address: 'http://127.0.0.1:1', model: 'x' } } }, { proofOfDate: true }, { sync: { folder: '/x' } }, { live: { organise: true } }, { recordLive: true }]) {
       expect((await call('PUT', 'settings', asCookie, patch)).status).toBe(403);
     }
     expect((await call('GET', 'settings', cookie(key))).body).toEqual(before);
@@ -250,6 +254,19 @@ describe('remembering a browser', () => {
     expect(looks.status).toBe(200);
     expect(looks.body.brain.labels).toBe(!before.brain.labels);
     expect(COOKIE_SETTINGS).not.toContain('usageCap');
+    expect(COOKIE_SETTINGS).not.toContain('recordLive');
+  });
+
+  it('lets the cookie mark a thread not mine, and only the token take it back', async () => {
+    const { key } = await remember();
+    const asCookie = { ...cookie(key), ...origin() };
+    const left = await call('POST', 'threads/1/not-mine', asCookie, { notMine: true });
+    expect([left.status, left.body.notMine]).toEqual([200, true]);
+    const back = await call('POST', 'threads/1/not-mine', asCookie, { notMine: false });
+    expect([back.status, back.body.error]).toEqual([403, TOKEN_ONLY]);
+    expect((await call('GET', 'threads/1', cookie(key))).body.thread.notMine).toBe(true);
+    const mine = await call('POST', 'threads/1/not-mine', { ...withToken(), ...origin() }, { notMine: false });
+    expect([mine.status, mine.body.notMine]).toEqual([200, false]);
   });
 
   it('names its routes in a list a new route is not on', () => {
@@ -263,7 +280,7 @@ describe('remembering a browser', () => {
     expect(cookieMay('POST', '/api/pa/loops/12-0123456789a')).toBe(false);
     expect(cookieMay('POST', '/api/pa/loops/x/task')).toBe(false);
     expect(cookieMay('POST', '/api/browser/forget')).toBe(true);
-    for (const route of ['POST /api/agents/connect', 'POST /api/unlock', 'POST /api/browser/remember', 'GET /api/browsers', 'POST /api/browsers/forget', 'POST /api/open-code', 'GET /api/something-new']) {
+    for (const route of ['POST /api/agents/connect', 'POST /api/unlock', 'POST /api/quit', 'POST /api/sources/1', 'POST /api/browser/remember', 'GET /api/browsers', 'POST /api/browsers/forget', 'POST /api/open-code', 'GET /api/something-new']) {
       const [method, path] = route.split(' ') as [string, string];
       expect([route, cookieMay(method, path)]).toEqual([route, false]);
     }

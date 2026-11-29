@@ -1,7 +1,7 @@
-// What only the run token may change (src/server/app.ts, COOKIE_ROUTES): connecting agents, unlocking, the model and
-// where words go, the usage cap, exclusions, Live capture and the other remembered browsers. A page that came in on a
-// remembered browser's key alone shows them, disabled, with the way back to the token. The server refuses them anyway;
-// this only says so before a click.
+// What only the run token may change (src/server/app.ts, COOKIE_ROUTES): connecting agents, unlocking, quitting, the
+// model and where words go, the usage cap, exclusions, a source's status, Live capture, bringing back a thread marked
+// not mine, and the other remembered browsers. A page that came in on a remembered browser's key alone shows them,
+// disabled, with the way back to the token. The server refuses them anyway; this only says so before a click.
 
 import type { ComponentChildren } from 'preact';
 import { hasToken } from '../api.ts';
