@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's note
 
 ## [Unreleased]
 
+### Added
+
+- **The Neural view.** The Brain opens on the record drawn as a nervous system in glass, in the Graphite look: areas
+  are lobes, hubs are nerves, entries are points along them. A search lights its nerves and areas and lists the
+  matches with their words marked; a new entry lands as a spark. The Graph, one switch away, keeps every layout.
+
 ## [1.2.0] - 2026-11-29
 
 Connect agents from the app, and the plain address opens the record again.

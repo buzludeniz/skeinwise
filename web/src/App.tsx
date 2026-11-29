@@ -18,6 +18,7 @@ import { Settings } from './ui/Settings.tsx';
 import { TokenOnly } from './ui/TokenOnly.tsx';
 import { AddPanel } from './views/Add.tsx';
 import { BrainView } from './views/BrainView.tsx';
+import { NeuralView } from './views/NeuralView.tsx';
 import { Editor } from './views/Editor.tsx';
 import { FirstRun } from './views/FirstRun.tsx';
 import { GuidePanel } from './views/Guide.tsx';
@@ -98,8 +99,14 @@ function MainView() {
     case 'assistant':
       return <AssistantView />;
     default:
-      return <BrainView />;
+      return <BrainOrNeural />;
   }
+}
+
+/** The Brain: the Neural view first, the Graph (every layout) one switch away. */
+function BrainOrNeural() {
+  const mode = useApp((s) => s.brainMode);
+  return mode === 'neural' ? <NeuralView /> : <BrainView />;
 }
 
 function PanelHost() {

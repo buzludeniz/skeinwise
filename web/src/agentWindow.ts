@@ -16,7 +16,7 @@ import { plural } from './format.ts';
 import { type AppState, getState, setState, subscribe } from './store.ts';
 
 /** What Back puts back: the view as it was before the agent's first move. */
-export type Before = Pick<AppState, 'view' | 'panel' | 'layout' | 'grouping' | 'lit' | 'isolate' | 'workbenchTab' | 'question'>;
+export type Before = Pick<AppState, 'view' | 'panel' | 'layout' | 'brainMode' | 'grouping' | 'lit' | 'isolate' | 'workbenchTab' | 'question'>;
 
 export interface Driven {
   agent: string;
@@ -43,6 +43,7 @@ function before(s: AppState): Before {
     view: s.view,
     panel: s.panel,
     layout: s.layout,
+    brainMode: s.brainMode,
     grouping: s.grouping,
     lit: s.lit,
     isolate: s.isolate,
@@ -103,7 +104,7 @@ export async function applyWindow(m: WindowRequest): Promise<void> {
       return;
     }
     case 'set_layout': {
-      setState({ view: 'brain', editor: null, isolate: null, layout: m.layout, ...(m.grouping ? { grouping: m.grouping } : {}) });
+      setState({ view: 'brain', brainMode: 'graph', editor: null, isolate: null, layout: m.layout, ...(m.grouping ? { grouping: m.grouping } : {}) });
       caption(`Showing the ${m.layout} layout${m.grouping ? `, coloured by ${m.grouping}` : ''}`, [m.layout, ...(m.grouping ? [`by ${m.grouping}`] : [])]);
       return;
     }

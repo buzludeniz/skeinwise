@@ -84,7 +84,7 @@ folds the rest away.
 | Tier | Item | Key | Icon | Opens |
 |---|---|---|---|---|
 | | Search | ⌘K | `search` | The command bar |
-| Places | Brain | 1 | `brain` | The 3D view of the record |
+| Places | Brain | 1 | `brain` | The 3D views of the record: Neural and Graph |
 | | Threads | 2 | `compass` | Folders, hubs, threads and notes in columns |
 | | Questions | 3 | `message-circle-question-mark` | Plain questions about the record, answered with charts (the Workbench's first tab) |
 | Verbs | Write | | `pen-line` | A new note |
@@ -103,8 +103,34 @@ footer reads "Woven from N entries" and links to Stats, and under it the AI's st
 
 ## Brain
 
-The main view: a dark canvas holding a 3D point cloud. It opens on the Clusters layout, one flat disc per colour group;
-the Brain layout shapes the cloud as a brain with a stem below it.
+The main view, in two halves with a **View** switch at the top of each: **Neural** (it opens on this) and **Graph**.
+The switch lasts until the app is reloaded; an agent that sets a layout, and a link to a layout, open the Graph.
+
+### Neural
+
+The record as a nervous system in glass, in the Graphite look (dark grey, one teal accent) whatever the app's theme.
+It is drawn in 3D and generated in the page; nothing but the record is loaded.
+
+- **Lobes are areas:** the four biggest folders take the frontal, parietal, temporal and occipital lobes and the fifth
+  the cerebellum; past five, the fifth lobe holds the rest as Other. Each is labelled.
+- **Nerves are hubs:** the 30 biggest concept hubs run out from the spinal cord, the biggest on the long nerves of the
+  arms and legs. Before the organiser has made hubs, the nerves are projects, then sources. Groups past 30 are in the
+  Graph, and the legend says how many.
+- **Points along a nerve are entries,** newest first.
+- **Search** ("Light up...") lights the matching entries, their nerves, the lobes of their areas and the cord between
+  them. The **inspector** on the right says how many match and where, and lists them with the matched words marked; a
+  row opens the entry. Esc or the inspector's close button puts the figure back.
+- **A new entry** lands as a spark at its nerve (at the top of the cord until the organiser files it), with a note to
+  open it.
+- **Moving.** Drag to turn, scroll to zoom, double-click to face front, click a point to open it; hover names it. The
+  figure turns slowly until you touch it, and holds still when the system asks for less motion or the tab is hidden.
+- **Reduce transparency** (macOS Accessibility, Display) makes every panel solid. A browser without WebGL2 shows a
+  card that offers the Graph.
+
+### Graph
+
+A dark canvas holding a 3D point cloud. It opens on the Clusters layout, one flat disc per colour group; the Brain
+layout shapes the cloud as a brain with a stem below it.
 
 - **Points.** Each point is an entry, a concept hub or a summary. In Clusters a hub sits in the disc of the group most
   of its entries share. In the Brain layout, notes, hubs and summaries sit in the two lobes, and the stem holds the

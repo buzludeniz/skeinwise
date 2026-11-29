@@ -59,10 +59,10 @@ function inked(sketch: Locator): Promise<number> {
   });
 }
 
-/** On the Brain: its canvas is up, its rail item is the current page, and the sketch is gone. */
+/** On the Brain: its canvas (the Neural view's or the Graph's) is up, its rail item is current, and the sketch is gone. */
 async function onBrain(page: Page, rail: Locator): Promise<void> {
   await expect(brainItem(rail)).toHaveAttribute('aria-current', 'page');
-  await expect(page.locator('.brain-host canvas')).toBeVisible();
+  await expect(page.locator('.neural-view canvas, .brain-host canvas')).toBeVisible();
   await expect(mini(rail)).toHaveCount(0);
 }
 

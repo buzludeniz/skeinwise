@@ -1,7 +1,7 @@
 // axe over the whole app: plan 7.1's gate, no serious or critical violation of WCAG 2.0 and 2.1 at A and AA. Every
 // screen opens by its seed view (web/src/main.tsx) on the e2e record and is scanned in each theme, wide and in the
-// compact layout. The brain's canvas is left out: t-brain's own checks cover the brain. Moderate and minor findings
-// don't fail the run; each test attaches everything axe found.
+// compact layout. The Graph's canvas is left out: t-brain's own checks cover it. The Neural view's canvas is an image
+// with a name, and is scanned. Moderate and minor findings don't fail the run; each test attaches everything axe found.
 //
 // The page sees a theme other than the record's, and the lock and error screens, through its own rewritten
 // /api/settings and /api/status answers, so the theme and the lock on the server, which the smoke test's pictures
@@ -64,6 +64,20 @@ const heading = (name: string) => (page: Page) => page.getByRole('heading', { na
 const panel = (name: string) => (page: Page) => page.getByRole('complementary', { name });
 const section = (name: string) => (page: Page) => page.getByRole('region', { name });
 const canvas = (page: Page) => page.locator('.brain-host canvas');
+
+/** The Neural view, as it opens, then lit by a search with the inspector open and a new entry's spark. */
+const NEURAL: Screen = {
+  name: 'neural',
+  run: async (page, scan) => {
+    await open(page, 'neural');
+    await expect(page.locator('.neural-view canvas')).toBeVisible();
+    await scan('neural');
+    await open(page, 'neural-lit', '&q=sqlite');
+    await expect(page.getByRole('complementary', { name: 'What is lit' }).locator('mark').first()).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'New entry' })).toBeVisible();
+    await scan('neural, lit');
+  },
+};
 
 const COMMAND_BAR: Screen = {
   name: 'command bar',
@@ -141,6 +155,7 @@ const WIDE: Screen[] = [
   },
   simple('brain, brain layout', 'brain-layout', canvas),
   simple('brain, rings', 'rings', canvas),
+  NEURAL,
   simple('threads', 'threads', (page) => page.getByRole('navigation', { name: 'Sections' })),
   simple('review', 'review', section('Review')),
   simple('runs', 'runs', section('Runs')),
@@ -281,6 +296,7 @@ const COMPACT: Screen[] = [
       await scan('brain, more');
     },
   },
+  NEURAL,
   simple('threads', 'threads', (page) => page.getByRole('navigation', { name: 'Views' })),
   simple('workbench, questions', 'workbench', (page) => page.getByRole('group', { name: 'Your own entries by weekday and hour' })),
   VIEWS,
