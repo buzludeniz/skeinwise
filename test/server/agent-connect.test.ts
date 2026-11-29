@@ -26,8 +26,9 @@ let app: Running;
 const seen: string[] = [];
 
 /**
- * A fake claude: notes the account and its arguments, fails `mcp remove` (nothing there yet), fails `mcp add` while a
- * file next to its notes says so, and otherwise writes the entry into the account's .claude.json.
+ * A fake claude: notes the account and its arguments; `mcp remove` takes the entry out of the account's .claude.json, or
+ * fails when there is none, as the real one does; `mcp add` fails while a file next to its notes says so, and
+ * otherwise writes the entry in.
  */
 function fakeClaude(folder: string): void {
   const js = join(dir, 'fake-claude.cjs');
@@ -37,10 +38,15 @@ function fakeClaude(folder: string): void {
 const path = require('node:path');
 const args = process.argv.slice(2);
 fs.appendFileSync(process.env.CLAUDE_CALLS, (process.env.CLAUDE_CONFIG_DIR || '-') + ' ' + args.join(' ') + '\\n');
-if (args[1] === 'remove') process.exit(1);
-if (fs.existsSync(process.env.CLAUDE_CALLS + '.fail')) { console.error('boom: config locked'); process.exit(1); }
 const file = path.join(process.env.CLAUDE_CONFIG_DIR || process.env.HOME, '.claude.json');
 const data = JSON.parse(fs.readFileSync(file, 'utf8') || '{}');
+if (args[1] === 'remove') {
+  if (!data.mcpServers || !data.mcpServers.skeinwise) process.exit(1);
+  delete data.mcpServers.skeinwise;
+  fs.writeFileSync(file, JSON.stringify(data, null, 2));
+  process.exit(0);
+}
+if (fs.existsSync(process.env.CLAUDE_CALLS + '.fail')) { console.error('boom: config locked'); process.exit(1); }
 const env = {};
 for (let i = 0; i < args.length; i++) if (args[i] === '-e') { const [k, ...v] = args[++i].split('='); env[k] = v.join('='); }
 const dash = args.indexOf('--');
@@ -200,7 +206,7 @@ describe.skipIf(process.platform === 'win32')('the Connect buttons (GET and POST
     writeFileSync(cursor, '{ not json');
     const row = rowOf(await rows(), 'cursor');
     expect(row).toMatchObject({ configured: false, tokenState: 'missing' });
-    expect(row.problem).toMatch(/^isn't valid JSON/);
+    expect(row.problem).toBe("isn't valid JSON");
     rmSync(cursor);
   });
 
@@ -233,15 +239,24 @@ describe.skipIf(process.platform === 'win32')('the Connect buttons (GET and POST
     expect(readFileSync(join(home, 'agents.json'), 'utf8')).toBe(before);
   });
 
-  it("answers 502 with claude's own words when claude refuses", async () => {
+  it("answers 502 with claude's own words when claude refuses, and keeps agents.json and the old entry", async () => {
+    const config = join(user, '.claude.json');
+    const entry = readFileSync(config, 'utf8');
+    const token = JSON.parse(entry).mcpServers.skeinwise.env.SKEINWISE_AGENT_TOKEN as string;
+    const access = readFileSync(join(home, 'agents.json'), 'utf8');
     writeFileSync(`${calls}.fail`, '');
     try {
       const res = await api('agents/connect', { client: 'claude-code' });
       expect(res.status).toBe(502);
-      expect(res.body.error).toMatch(/^claude mcp add failed: boom: config locked/);
+      expect(res.body.error).toBe('claude mcp add failed: boom: config locked. ~/.claude.json is as it was, and the token claude-code has still works.');
     } finally {
       rmSync(`${calls}.fail`);
     }
+    // claude mcp remove ran before the add that failed; the copy kept beside the file put the entry back.
+    expect(readFileSync(join(home, 'agents.json'), 'utf8')).toBe(access);
+    expect(readFileSync(config, 'utf8')).toBe(entry);
+    expect(agentOfToken(readAccess(home), token)).toBe('claude-code');
+    expect(rowOf(await rows(), 'claude-code').tokenState).toBe('live');
   });
 
   it('never sends a token or a token hash to the page', () => {
@@ -269,18 +284,18 @@ describe.skipIf(process.platform === 'win32')('finding claude when it is not on 
   });
   afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
-  it("looks in the installers' folders after PATH, and says so plainly when it finds none", () => {
+  it("looks in the installers' folders after PATH, and says so plainly when it finds none", async () => {
     const local = join(user, '.local', 'bin');
     mkdirSync(local, { recursive: true });
     const base = { HOME: user, PATH: '/usr/bin:/bin', CLAUDE_CALLS: calls };
-    expect(() => connectFromPage(home, base, { client: 'claude-code' }, { ...DEPS, claudeDirs: [local] })).toThrow(UsageError);
+    await expect(connectFromPage(home, base, { client: 'claude-code' }, { ...DEPS, claudeDirs: [local] })).rejects.toThrow(UsageError);
     expect(readAccess(home).agents).toEqual({});
     fakeClaude(local);
-    const done = connectFromPage(home, base, { client: 'claude-code' }, { ...DEPS, claudeDirs: [local] });
+    const done = await connectFromPage(home, base, { client: 'claude-code' }, { ...DEPS, claudeDirs: [local] });
     expect(done).toMatchObject({ agent: 'claude-code', row: { tokenState: 'live' } });
     expect(existsSync(calls)).toBe(true);
     // Without claudeDirs, ~/.local/bin is among the places looked in.
     rmSync(join(home, 'agents.json'));
-    expect(connectFromPage(home, base, { client: 'claude-code' }, DEPS)).toMatchObject({ row: { tokenState: 'live' } });
+    expect(await connectFromPage(home, base, { client: 'claude-code' }, DEPS)).toMatchObject({ row: { tokenState: 'live' } });
   });
 });

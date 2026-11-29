@@ -24,10 +24,16 @@ skeinwise connect claude-code      # or codex, cursor, claude-desktop
 agent needs, token included. Add `--write` to let the agent write notes and tags too. Add `--yes`, or answer yes when
 it asks, and it sets the agent up itself: for Claude Code it runs `claude mcp add`, and for the others it edits their
 config file. First it keeps a copy of the file as it was, beside it, as `<file>.skeinwise-backup-<time>`. A config file
-it can't edit safely, such as JSON that doesn't parse, is left alone, and the token doesn't change. Running `connect`
-again gives the agent a new token and stops the old one. When it asks, nothing changes until you answer yes: a no keeps
-the token the agent has. When nobody can be asked (`--json`, or no terminal), it makes the new token to print and says
-first that the agent's current one stops working.
+it can't edit safely, such as JSON that doesn't parse or a link to another file, is left alone, and the token doesn't
+change. The new token is saved only once the agent's config holds it: if `claude mcp add` fails, or the file can't be
+written, the config is put back from that copy and the agent keeps the token it has. Running `connect` again gives the
+agent a new token and stops the old one.
+
+At a terminal it always asks first, and nothing changes until you answer yes: a no keeps the token the agent has. That
+includes a config it can't edit, or Claude Code without `claude` on the PATH, where all it can offer is to print the
+setup with a new token. When nobody can be asked (`--json`, or no terminal), it makes the new token to print without
+asking, and when the agent already has one it says first, on stderr with `--json`, that this replaces it: the token in
+the agent's config stops working until you put the new one in.
 
 Each Claude Code account gets its own name, so connecting one never stops another: the default account
 (`~/.claude.json`) is `claude-code`, and an account in another folder, picked with `CLAUDE_CONFIG_DIR`, is named after

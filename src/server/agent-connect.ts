@@ -154,7 +154,9 @@ function row(home: string, base: NodeJS.ProcessEnv, client: AgentClient, account
   try {
     entry = readEntry(client, file);
   } catch (err) {
-    return { ...out, problem: tilde(`can't be read (${(err as Error).message})`, env) };
+    // The error's code (EACCES, EISDIR…), never its message, which can carry more than the page needs.
+    const code = (err as NodeJS.ErrnoException).code;
+    return { ...out, problem: `can't be read${typeof code === 'string' ? ` (${code})` : ''}` };
   }
   if (!entry) return out;
   if ('unreadable' in entry) return { ...out, problem: entry.unreadable };
@@ -183,7 +185,7 @@ export function connectRows(home: string, env: NodeJS.ProcessEnv): ConnectRow[] 
  * would, with CLAUDE_CONFIG_DIR set for the account. The account must be one connectRows lists, so the page can't point
  * the connect at any other folder.
  */
-export function connectFromPage(home: string, base: NodeJS.ProcessEnv, body: Record<string, unknown>, deps: PanelDeps = {}): PageConnected {
+export async function connectFromPage(home: string, base: NodeJS.ProcessEnv, body: Record<string, unknown>, deps: PanelDeps = {}): Promise<PageConnected> {
   const client = findClient(typeof body.client === 'string' ? body.client : undefined);
   const account = body.account ?? null;
   if (account !== null) {
@@ -198,7 +200,7 @@ export function connectFromPage(home: string, base: NodeJS.ProcessEnv, body: Rec
   const defaults: ConnectDeps = { script: process.argv[1] ?? '', node: process.execPath };
   let done: ConnectResult;
   try {
-    done = connectAgent({
+    done = await connectAgent({
       home,
       client: client.key,
       env,

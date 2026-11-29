@@ -203,7 +203,8 @@ describe('skeinwise connect', () => {
 
     const asked = setupCtx(['claude-code'], {}, async () => 'y');
     expect(await connect(asked.ctx, win)).toBe(0);
-    expect(asked.output.asked).toEqual([]);
+    // It can only print the command there, and asks before it makes the token for it.
+    expect(asked.output.asked).toEqual(['Make the new token and print the setup? (y/N) ']);
     expect(asked.output.out).toContain('  claude mcp add --scope user skeinwise -e SKEINWISE_AGENT_TOKEN=swa_');
     expect(asked.output.out).toContain("On Windows, Skeinwise doesn't run claude mcp add for you.");
     expect(existsSync(calls)).toBe(false);
@@ -292,7 +293,10 @@ describe('skeinwise connect', () => {
     const file = join(user, '.cursor', 'mcp.json');
     mkdirSync(join(user, '.cursor'));
     writeFileSync(file, '{"mcpServers": {,}');
-    await expect(connect(setupCtx(['cursor'], { yes: true }).ctx, DEPS)).rejects.toThrow(/won't edit .*mcp\.json: it isn't valid JSON/);
+    const refused = connect(setupCtx(['cursor'], { yes: true }).ctx, DEPS);
+    await expect(refused).rejects.toThrow(/won't edit .*mcp\.json: it isn't valid JSON\. Fix it or move it away/);
+    // The parser's own message quotes the file, which may hold other tokens: the refusal never does.
+    await expect(refused).rejects.not.toThrow(/\{,\}|position|Unexpected/);
     expect(readFileSync(file, 'utf8')).toBe('{"mcpServers": {,}');
     expect(readAccess(home).agents.cursor).toBeUndefined();
     expect(readdirSync(join(user, '.cursor'))).toEqual(['mcp.json']);
@@ -323,7 +327,7 @@ describe('skeinwise connect', () => {
     const nobody = setupCtx(['cursor'], {}, async () => null);
     expect(await connect(nobody.ctx, DEPS)).toBe(0);
     expect(nobody.output.out).toContain('"SKEINWISE_AGENT_TOKEN": "swa_');
-    const warned = nobody.output.out.indexOf('This makes cursor a new token: the one in its config now stops working');
+    const warned = nobody.output.out.indexOf('This replaces the token cursor has: the one in its config stops working now.');
     expect(warned).toBeGreaterThan(-1);
     expect(warned).toBeLessThan(nobody.output.out.indexOf('Allowed cursor'));
     expect(agentOfToken(readAccess(home), token)).toBeUndefined();
@@ -358,8 +362,128 @@ describe('skeinwise connect', () => {
     const again = setupCtx(['cursor'], { json: true });
     expect(await connect(again.ctx, DEPS)).toBe(0);
     expect(again.output.out).toBe('');
-    expect(again.output.err).toContain('This makes cursor a new token');
+    expect(again.output.err).toContain('This replaces the token cursor has: the one in its config stops working now.');
     expect(again.output.json[0]).toMatchObject({ replaced: true });
+  });
+
+  it('asks at a terminal even when it can only print the setup, and a no changes nothing', async () => {
+    const file = join(user, '.cursor', 'mcp.json');
+    const first = setupCtx(['cursor'], { json: true });
+    expect(await connect(first.ctx, DEPS)).toBe(0);
+    const token = (first.output.json[0] as { token: string }).token;
+    mkdirSync(join(user, '.cursor'));
+    writeFileSync(file, '{ not json');
+    const before = readFileSync(join(home, 'agents.json'), 'utf8');
+
+    const no = setupCtx(['cursor'], {}, async () => 'n');
+    expect(await connect(no.ctx, DEPS)).toBe(0);
+    expect(no.output.asked).toEqual(['Make the new token and print the setup? (y/N) ']);
+    expect(no.output.out).toMatch(/won't edit .*mcp\.json: it isn't valid JSON/);
+    expect(no.output.out).toContain('The token cursor has now stops working when it does.');
+    expect(no.output.out).toContain('Nothing was changed: cursor keeps the token it has.');
+    expect(no.output.out).not.toContain('swa_');
+    expect(readFileSync(join(home, 'agents.json'), 'utf8')).toBe(before);
+    expect(agentOfToken(readAccess(home), token)).toBe('cursor');
+
+    const yes = setupCtx(['cursor'], {}, async () => 'y');
+    expect(await connect(yes.ctx, DEPS)).toBe(0);
+    const printed = /"SKEINWISE_AGENT_TOKEN": "(swa_[^"]+)"/.exec(yes.output.out)![1]!;
+    expect(agentOfToken(readAccess(home), printed)).toBe('cursor');
+    expect(agentOfToken(readAccess(home), token)).toBeUndefined();
+    // Said once, in the question, not again after it.
+    expect(yes.output.out.match(/isn't valid JSON/g)).toHaveLength(1);
+    expect(readFileSync(file, 'utf8')).toBe('{ not json');
+  });
+
+  it('asks at a terminal when claude is missing, too', async () => {
+    const posix = { ...DEPS, platform: 'linux' as const };
+    const no = setupCtx(['claude-code'], {}, async () => 'no');
+    expect(await connect(no.ctx, posix)).toBe(0);
+    expect(no.output.out).toContain("claude command isn't on your PATH");
+    expect(no.output.asked).toEqual(['Make the new token and print the setup? (y/N) ']);
+    expect(existsSync(join(home, 'agents.json'))).toBe(false);
+  });
+
+  it('refuses a config that is a link to another file, before anything changes', async () => {
+    const real = join(dir, 'dotfiles-mcp.json');
+    writeFileSync(real, '{"mcpServers": {}}\n');
+    mkdirSync(join(user, '.cursor'));
+    symlinkSync(real, join(user, '.cursor', 'mcp.json'));
+    await expect(connect(setupCtx(['cursor'], { yes: true }).ctx, DEPS)).rejects.toThrow(/won't edit .*mcp\.json: it is a link to another file/);
+    expect(readFileSync(real, 'utf8')).toBe('{"mcpServers": {}}\n');
+    expect(readdirSync(join(user, '.cursor'))).toEqual(['mcp.json']);
+    expect(existsSync(join(home, 'agents.json'))).toBe(false);
+  });
+
+  // A fake claude that behaves like the real one, a node script behind a shell line; Windows never runs claude.
+  it.skipIf(process.platform === 'win32')('keeps agents.json and the old entry when claude mcp add fails', async () => {
+    const js = join(dir, 'claude.cjs');
+    writeFileSync(
+      js,
+      `const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+const file = path.join(process.env.CLAUDE_CONFIG_DIR || process.env.HOME, '.claude.json');
+const data = JSON.parse(fs.readFileSync(file, 'utf8') || '{}');
+if (args[1] === 'remove') {
+  if (!data.mcpServers || !data.mcpServers.skeinwise) process.exit(1);
+  delete data.mcpServers.skeinwise;
+  fs.writeFileSync(file, JSON.stringify(data));
+  process.exit(0);
+}
+if (fs.existsSync(process.env.CLAUDE_FAIL)) { console.error('boom: config locked'); process.exit(1); }
+const env = {};
+for (let i = 0; i < args.length; i++) if (args[i] === '-e') { const [k, ...v] = args[++i].split('='); env[k] = v.join('='); }
+const dash = args.indexOf('--');
+data.mcpServers = { ...data.mcpServers, skeinwise: { command: args[dash + 1], args: args.slice(dash + 2), env } };
+fs.writeFileSync(file, JSON.stringify(data));
+`,
+    );
+    writeFileSync(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${js}" "$@"\n`);
+    chmodSync(join(bin, 'claude'), 0o755);
+    const config = join(user, '.claude.json');
+    writeFileSync(config, '{"numStartups": 3}\n');
+    const fail = join(dir, 'fail');
+    const ctx = () => {
+      const made = setupCtx(['claude-code'], { yes: true });
+      made.ctx.io.env.CLAUDE_FAIL = fail;
+      return made.ctx;
+    };
+    expect(await connect(ctx(), DEPS)).toBe(0);
+    const entryText = readFileSync(config, 'utf8');
+    const token = JSON.parse(entryText).mcpServers.skeinwise.env.SKEINWISE_AGENT_TOKEN as string;
+    expect(agentOfToken(readAccess(home), token)).toBe('claude-code');
+    const access = readFileSync(join(home, 'agents.json'), 'utf8');
+
+    writeFileSync(fail, '');
+    await expect(connect(ctx(), DEPS)).rejects.toThrow(/^claude mcp add failed: boom: config locked\. .*\.claude\.json is as it was, and the token claude-code has still works\.$/);
+    expect(readFileSync(join(home, 'agents.json'), 'utf8')).toBe(access);
+    expect(readFileSync(config, 'utf8')).toBe(entryText);
+    expect(agentOfToken(readAccess(home), token)).toBe('claude-code');
+
+    // A first connect that fails leaves no entry and allows nothing.
+    rmSync(join(home, 'agents.json'));
+    writeFileSync(config, '{"numStartups": 3}\n');
+    await expect(connect(ctx(), DEPS)).rejects.toThrow(/claude-code isn't allowed\.$/);
+    expect(existsSync(join(home, 'agents.json'))).toBe(false);
+    expect(readFileSync(config, 'utf8')).toBe('{"numStartups": 3}\n');
+  });
+
+  // Owner and mode bits mean nothing to Windows' file permissions here, and root ignores them.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('puts the config back when the token cannot be saved after it is written', async () => {
+    const file = join(user, '.cursor', 'mcp.json');
+    mkdirSync(join(user, '.cursor'));
+    writeFileSync(file, '{"mcpServers": {"other": {"command": "x"}}}\n');
+    expect(await connect(setupCtx(['cursor'], { json: true }).ctx, DEPS)).toBe(0);
+    const access = readFileSync(join(home, 'agents.json'), 'utf8');
+    chmodSync(home, 0o500);
+    try {
+      await expect(connect(setupCtx(['cursor'], { yes: true }).ctx, DEPS)).rejects.toThrow(/mcp\.json is as it was, and the token cursor has still works\.$/);
+    } finally {
+      chmodSync(home, 0o700);
+    }
+    expect(readFileSync(join(home, 'agents.json'), 'utf8')).toBe(access);
+    expect(readFileSync(file, 'utf8')).toBe('{"mcpServers": {"other": {"command": "x"}}}\n');
   });
 
   it("writes Claude desktop's config where Claude desktop reads it", async () => {
@@ -489,11 +613,11 @@ describe('one Claude Code account or several', () => {
     expect(agentOfToken(access, secondToken)).toBe('claude-code-2');
   });
 
-  it.skipIf(process.platform === 'win32')('answers connectAgent without the token or the setup that holds it', () => {
+  it.skipIf(process.platform === 'win32')('answers connectAgent without the token or the setup that holds it', async () => {
     fakeClaude();
     const env = { HOME: user, PATH: [bin, '/usr/bin', '/bin'].join(delimiter), CLAUDE_CALLS: calls };
     const seen: string[] = [];
-    const result = connectAgent({ home, client: 'claude-code', env, write: true, now: NOW, deps: DEPS }, (c) => seen.push(c.token));
+    const result = await connectAgent({ home, client: 'claude-code', env, write: true, now: NOW, deps: DEPS }, (c) => seen.push(c.token));
     expect(result).toEqual({
       client: 'claude-code',
       label: 'Claude Code',
@@ -508,7 +632,7 @@ describe('one Claude Code account or several', () => {
     expect(agentOfToken(readAccess(home), seen[0]!)).toBe('claude-code');
   });
 
-  it.skipIf(process.platform === 'win32')('runs a claude the caller found off PATH', () => {
+  it.skipIf(process.platform === 'win32')('runs a claude the caller found off PATH', async () => {
     const elsewhere = join(dir, 'elsewhere');
     mkdirSync(elsewhere);
     fakeClaude();
@@ -516,9 +640,9 @@ describe('one Claude Code account or several', () => {
     cpSync(join(bin, 'claude'), claude);
     rmSync(join(bin, 'claude'));
     const env = { HOME: user, PATH: '/usr/bin:/bin', CLAUDE_CALLS: calls };
-    expect(() => connectAgent({ home, client: 'claude-code', env, write: false, now: NOW, deps: { ...DEPS, platform: 'linux' } })).toThrow(/isn't on your PATH/);
+    await expect(connectAgent({ home, client: 'claude-code', env, write: false, now: NOW, deps: { ...DEPS, platform: 'linux' } })).rejects.toThrow(/isn't on your PATH/);
     expect(readAccess(home).agents).toEqual({});
-    connectAgent({ home, client: 'claude-code', env, write: false, now: NOW, deps: DEPS, claude });
+    await connectAgent({ home, client: 'claude-code', env, write: false, now: NOW, deps: DEPS, claude });
     expect(readFileSync(calls, 'utf8')).toMatch(/^mcp add /m);
   });
 });

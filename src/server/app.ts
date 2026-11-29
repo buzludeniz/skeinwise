@@ -614,7 +614,7 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
     ['POST', /^\/api\/open-code$/, () => ({ code: codes.mint(), seconds: CODE_SECONDS })],
     ['POST', /^\/api\/agents\/connect$/, async (req) => {
       try {
-        return connectFromPage(home, ctx.env ?? process.env, await req.json(), ctx.connectDeps);
+        return await connectFromPage(home, ctx.env ?? process.env, await req.json(), ctx.connectDeps);
       } catch (error) {
         // claude itself refusing is the agent's answer, not this server failing.
         if (error instanceof Error && error.message.startsWith('claude mcp add failed')) throw new HttpError(502, error.message);

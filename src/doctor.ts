@@ -255,8 +255,9 @@ export function readEntry(client: AgentClient, file: string): Entry | null | { u
   let data: unknown;
   try {
     data = JSON.parse(text);
-  } catch (err) {
-    return { unreadable: `isn't valid JSON (${message(err)})` };
+  } catch {
+    // Not the parser's own message: it quotes the file, which may hold tokens.
+    return { unreadable: "isn't valid JSON" };
   }
   const entry = (data as { mcpServers?: Record<string, unknown> } | null)?.mcpServers?.[SERVER_NAME] as { command?: unknown; env?: unknown } | undefined;
   if (!entry || typeof entry !== 'object') return null;

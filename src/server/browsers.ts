@@ -79,8 +79,14 @@ function readKept(home: string): Kept[] {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
   }
-  const data = JSON.parse(text) as { browsers?: unknown };
-  if (!Array.isArray(data.browsers)) throw new Error('browsers.json has no list of browsers');
+  let data: { browsers?: unknown } | null;
+  try {
+    data = JSON.parse(text) as { browsers?: unknown } | null;
+  } catch {
+    // Not the parser's own message: it quotes the file.
+    throw new Error("browsers.json in the record folder isn't valid JSON. Remove it: every remembered browser then needs skeinwise open again.");
+  }
+  if (!Array.isArray(data?.browsers)) throw new Error('browsers.json has no list of browsers');
   return data.browsers.filter(isKept);
 }
 
