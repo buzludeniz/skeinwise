@@ -279,7 +279,7 @@ In a JSON config it is one more entry under `mcpServers`, with `"args": ["mcp", 
 | `show_in_brain` | Switches to the brain and frames these entries and hubs, lit up. A hub lights its entries. | `entry_ids`, `hub_ids` (up to 500 each) |
 | `open_entry` | Opens one entry in the reader. | `entry_id` |
 | `open_hub` | Opens a hub's panel. | `hub_id` |
-| `set_layout` | Switches the brain's layout (`brain`, `rings`, `clusters`) and what colours the points (`project`, `folder`, `source`, `speaker`). | `layout`; `grouping` |
+| `set_layout` | Switches the brain's layout (`brain`, `rings`, `clusters`, `stream`, `clock` for the Week clock, `calendar`) and what colours the points (`project`, `folder`, `source`, `speaker`). | `layout`; `grouping` |
 | `highlight` | Lights up the entries a search finds, or these ones, and dims the rest, in the brain. The camera stays where it is and an open panel stays open. With neither, it clears the light. | `query` (up to 200 characters), `entry_ids` |
 | `open_question` | Opens one of Workbench's questions as a chart. | `question`: `when`, `days`, `rose`, `back`, `lifespan`, `alone` or `whose` |
 
