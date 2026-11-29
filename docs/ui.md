@@ -117,7 +117,7 @@ the Brain layout shapes the cloud as a brain with a stem below it.
   and view settings (point size, line density, labels, slow turning).
 - **Legend** along the foot, with a switch for the grouping ("By project", "By folder", "By source", "By speaker").
   Each group shows its count, the list ends in "+N more", and clicking a group isolates it.
-- **Layouts:** Clusters (the default), Brain, and Activity (below).
+- **Layouts:** Clusters (the default), Brain, Activity, and the time layouts Stream, Week clock and Calendar (below).
 - **Keyboard.** The canvas takes focus; the arrow keys turn it, plus and minus zoom, F fits. Tab steps through the
   labelled hubs and notes in every layout, and Enter pins a label's card.
 
@@ -148,6 +148,24 @@ words, and its link opens the entry it came from. Buttons: **Rename**, **Merge i
 The record seen from above as rings: time runs from the centre outward, one ring per year, months as slices. A "How
 to read this" box names the four channels: **Place** (when), **Colour** (group), **Size** (how many entries) and
 **Lines**. The legend groups points by month, with Untagged and Other notes at the end.
+
+## Time layouts
+
+Three layouts lay the record out by when it was written. On each, a **How to read this** button beside the Layout bar
+says what place, height and colour mean there. A concept hub sits at its newest dated entry. The command bar opens
+each by name ("stream", "clock", "calendar"), and an agent can switch to them with `set_layout`.
+
+- **Stream:** time runs left to right, oldest on the left, with a column for each month (or each day, in a record
+  under three months long). Each colour group is one band, thick where that group wrote a lot; the years are marked
+  along the bottom, and the camera holds still, facing the stream.
+- **Week clock:** each entry sits at its hour of the day (midnight at the top, running clockwise) and on its day of
+  the week (Monday is the innermost ring). The busier an hour, the higher its points rise. The hours and days are
+  labelled around the clock.
+- **Calendar:** a band for each year, newest in front, with its weeks running left to right. Each day is a column,
+  as tall as that day was busy, and month initials mark the weeks.
+
+In a narrow window the layout buttons take smaller text and tighter spacing, and How to read this shows only its
+icon, so all six layouts fit a 390-pixel phone; on a narrower one the layouts scroll sideways inside the bar.
 
 ## Timeline
 

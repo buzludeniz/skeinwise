@@ -95,6 +95,26 @@ describe('brain input', () => {
     expect([...litValues(m, new Set([2]), null)!]).toEqual([0, 2, 0, 0, 0, 0, 2]);
     expect([...litValues(m, null, 1)!]).toEqual([0, 0, 0, 1, 1, 1, 0]);
   });
+
+  it('dates a hub by its newest dated entry, and leaves a hub of undated entries undated', () => {
+    // An undated entry's time arrives as null (unpack.ts), and Math.max would read that as 0: 1 January 1970.
+    const undated = null as unknown as number;
+    const withUndated: BrainData = {
+      ...data([
+        ...sample.points,
+        [7, 1, 0, 9, 0, 0, -1, undated, 'No date'],
+        [8, 1, 0, 9, 0, 0, -1, undated, 'No date either'],
+      ]),
+      hubs: [
+        { id: 21, name: 'Undated', entries: [7, 8] },
+        { id: 22, name: 'Mixed', entries: [7, 4] },
+      ],
+    };
+    const m = buildModel(withUndated, 'source', ember, dusk);
+    const hub = (id: number) => m.input.points.find((p) => p.id === -id)!;
+    expect(Number.isFinite(hub(21).time)).toBe(false);
+    expect(hub(22).time).toBe(t('2025-04-01T00:00:00Z'));
+  });
 });
 
 describe('the point cap', () => {

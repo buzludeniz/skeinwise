@@ -19,6 +19,8 @@ import {
   WebGLRenderer,
 } from 'three';
 import { brainOutline, hash01, layoutFor, ringGuides, stripLayout, type Layout, type LayoutPoint } from '../layout.ts';
+import { browserClock, isTimeKey, TIME_LAYOUTS, type TimeKey } from '../layouts/index.ts';
+import type { Guides } from '../layouts/time.ts';
 import { hexToRgb } from '../themes.ts';
 import { frameOf } from './frame.ts';
 import { hullMesh } from './hulls.ts';
@@ -253,6 +255,8 @@ export class BrainScene {
   private spokeLines: LineSegments | null = null;
   private shell: Points | null = null;
   private rings: LineSegments | null = null;
+  /** The current time layout's guide lines (layouts/), drawn as the rings are. */
+  private timeLines: LineSegments | null = null;
   private readonly markMat: ShaderMaterial;
   private readonly selectMat: ShaderMaterial;
   private mark: Points | null = null;
@@ -263,6 +267,8 @@ export class BrainScene {
 
   private input: SceneInput | null = null;
   private layouts = new Map<Layout | 'strip', Float32Array>();
+  /** Each time layout's guides for the current points, kept beside their places. */
+  private guides = new Map<TimeKey, Guides>();
   /** The default, as the store's and the config's: the scene starts where the view will ask it to be. */
   private layout: Layout = 'clusters';
   /** Where every point is drawn now, once the current move ends. */
@@ -448,10 +454,7 @@ export class BrainScene {
     this.root.dataset.mode = mode;
     if (mode !== 'full') this.select(-1);
     // Into or out of the strip: the points change places at once, and the outline and guides follow the mode.
-    if (moved && this.input) {
-      this.moveTo(this.layout, false);
-      this.buildRings();
-    }
+    if (moved && this.input) this.moveTo(this.layout, false);
     this.resizer?.disconnect();
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(host);
@@ -499,7 +502,7 @@ export class BrainScene {
     this.ringMat.uniforms.uAlpha!.value = theme.light ? 0.25 : 0.16;
     this.hullMat.uniforms.uAlpha!.value = theme.light ? 0.16 : 0.13;
     this.markMat.uniforms.uColor!.value.set(...rgb(theme.ink));
-    if (this.input) this.buildRings();
+    if (this.input) this.buildGuides();
     this.selectDirty = true;
     this.dirty = true;
   }
@@ -520,6 +523,7 @@ export class BrainScene {
   setData(input: SceneInput, grow = false): void {
     this.input = input;
     this.layouts.clear();
+    this.guides.clear();
     const n = input.points.length;
     const pos = this.layoutOf(this.layout);
     this.current = pos.slice();
@@ -552,7 +556,7 @@ export class BrainScene {
     this.scene.add(this.points);
 
     this.buildLines();
-    this.buildRings();
+    this.buildGuides();
     this.buildLabels();
     if (grow && !this.reducedMotion) {
       this.grow = 0;
@@ -565,13 +569,16 @@ export class BrainScene {
     this.dirty = true;
   }
 
-  /** New colours (and, for the clusters layout, new places) after the grouping or palette changes. */
+  /** New colours (and, for the layouts that place by colour group, new places) after the grouping or palette changes. */
   setColors(colors: Float32Array, points: LayoutPoint[]): void {
     if (!this.input || !this.points) return;
     this.input = { ...this.input, colors, points };
     this.points.geometry.setAttribute('color', new BufferAttribute(colors, 3));
-    this.layouts.delete('clusters');
-    if (this.layout === 'clusters') this.moveTo('clusters', true);
+    // The layouts that place points by colour group: Clusters' patches and Stream's bands (its guides mark time alone).
+    // A time layout that places by group joins this list; Week clock and Calendar place by time and keep their places.
+    const byGroup: Layout[] = ['clusters', 'stream'];
+    for (const layout of byGroup) this.layouts.delete(layout);
+    if (byGroup.includes(this.layout)) this.moveTo(this.layout, true);
     this.buildLines();
     this.selectDirty = true;
     this.dirty = true;
@@ -642,7 +649,7 @@ export class BrainScene {
       if (this.mix < 1) {
         this.mix = 1;
         this.applyMix();
-        this.buildRings();
+        this.buildGuides();
       }
       if (this.grow < 1) {
         this.grow = 1;
@@ -746,6 +753,9 @@ export class BrainScene {
       this.moveStart = performance.now();
     } else this.mix = 1;
     this.applyMix();
+    // A move that lands at once (into or out of the strip, or with less motion) changes the guides now; one that glides
+    // changes them when it ends (tick).
+    if (this.mix >= 1) this.buildGuides();
     this.buildLabels();
     this.selectDirty = true;
     this.dirty = true;
@@ -756,7 +766,7 @@ export class BrainScene {
     for (const m of [this.pointMat, this.threadMat, this.linkMat, this.crossMat, this.spokeMat, this.markMat, this.selectMat]) m.uniforms.uMix!.value = t;
     this.shellShow = this.shellShown ? Math.max(this.shellShow, t) : Math.min(this.shellShow, 1 - t);
     this.shellMat.uniforms.uShow!.value = this.shellShow;
-    if (this.rings) this.ringMat.uniforms.uMix!.value = 1;
+    if (this.rings || this.timeLines) this.ringMat.uniforms.uMix!.value = 1;
     // The hulls are drawn where the points are going, so they fade in as the points arrive, and go at once on leaving.
     if (this.hullsShown) this.buildHulls();
     this.hullMat.uniforms.uShow!.value = this.hullsShown ? t : 0;
@@ -1054,6 +1064,67 @@ export class BrainScene {
 
   private ringLabels: { el: HTMLDivElement; at: Vector3 }[] = [];
 
+  /** Every layout's guides: Activity's rings, then a time layout's. The rings go first, as they clear every guide label. */
+  private buildGuides(): void {
+    this.buildRings();
+    this.buildTimeGuides();
+  }
+
+  /** A time layout's guides for the current points, kept until the points change. */
+  private guidesOf(layout: TimeKey): Guides {
+    let guides = this.guides.get(layout);
+    if (!guides) {
+      guides = TIME_LAYOUTS[layout].guides(this.input?.points ?? [], browserClock());
+      this.guides.set(layout, guides);
+    }
+    return guides;
+  }
+
+  /**
+   * A time layout's guides (layouts/), drawn as the rings are: lines in their faint ink and labels placed each frame,
+   * only in that layout and the full view. A hidden label is left out of what a screen reader reads.
+   */
+  private buildTimeGuides(): void {
+    if (this.timeLines) {
+      this.scene.remove(this.timeLines);
+      this.timeLines.geometry.dispose();
+      this.timeLines = null;
+    }
+    for (const { el } of this.timeLabels) el.remove();
+    this.timeLabels = [];
+    if (!this.input || !isTimeKey(this.layout) || this.mode !== 'full') return;
+    const { lines, labels } = this.guidesOf(this.layout);
+    if (lines.length) {
+      const ink = rgb(this.theme.ink);
+      const colors = new Float32Array(lines.length);
+      for (let i = 0; i < colors.length; i += 3) colors.set(ink, i);
+      const g = new BufferGeometry();
+      g.setAttribute('position', new BufferAttribute(lines, 3));
+      g.setAttribute('target', new BufferAttribute(lines, 3));
+      g.setAttribute('color', new BufferAttribute(colors, 3));
+      g.setAttribute('lit', new BufferAttribute(new Float32Array(lines.length / 3).fill(1), 1));
+      this.timeLines = new LineSegments(g, this.ringMat);
+      this.timeLines.frustumCulled = false;
+      this.scene.add(this.timeLines);
+      this.ringMat.uniforms.uMix!.value = 1;
+    }
+    this.timeLabels = labels.map(({ text, at, hidden }) => {
+      const el = document.createElement('div');
+      el.className = 'ring-label';
+      el.textContent = text;
+      if (hidden) el.setAttribute('aria-hidden', 'true');
+      this.labelLayer.append(el);
+      return { el, at: new Vector3(...at) };
+    });
+  }
+
+  private timeLabels: { el: HTMLDivElement; at: Vector3 }[] = [];
+
+  /** Whether the camera turns by itself in this layout: a time layout says, and Clusters is read flat, so holds still. */
+  private get layoutTurns(): boolean {
+    return isTimeKey(this.layout) ? TIME_LAYOUTS[this.layout].view.turns : this.layout !== 'clusters';
+  }
+
   // Labels.
 
   /**
@@ -1135,6 +1206,11 @@ export class BrainScene {
       const v = at.clone().project(this.camera);
       el.style.transform = `translate(${Math.round(((v.x + 1) / 2) * this.width - 14)}px, ${Math.round(((1 - v.y) / 2) * this.height - 8)}px)`;
     }
+    // A time layout's labels are centred on their spot, whatever their length.
+    for (const { el, at } of this.timeLabels) {
+      const v = at.clone().project(this.camera);
+      el.style.transform = `translate(${Math.round(((v.x + 1) / 2) * this.width)}px, ${Math.round(((1 - v.y) / 2) * this.height)}px) translate(-50%, -50%)`;
+    }
   }
 
   // Camera.
@@ -1173,6 +1249,7 @@ export class BrainScene {
       const halfH = (maxZ - minZ) / 2;
       return { yaw: 0, pitch: 0, dist: Math.max(halfLen / th, halfH / tv) * 1.04 + (maxX - minX) / 2, target };
     }
+    if (isTimeKey(layout)) return this.fitTimeView(layout, pos, th, tv);
     if (layout === 'rings') {
       const pitch = 1.2;
       const half = flat;
@@ -1185,6 +1262,42 @@ export class BrainScene {
     }
     const halfH = (maxY - minY) / 2;
     return { yaw: this.orbit.yaw, pitch: 0.08, dist: Math.max(halfH / tv, flat / th) * 1.04 + flat * 0.55, target };
+  }
+
+  /**
+   * A time layout's camera: its own yaw and pitch, near enough that the points, the guide lines and the labels' spots
+   * all fit the canvas. The yaw is the one nearest the camera's, so leaving a turning layout never spins it round.
+   */
+  private fitTimeView(layout: TimeKey, pos: Float32Array, th: number, tv: number): Orbit {
+    const view = TIME_LAYOUTS[layout].view;
+    const yaw = view.yaw + Math.round((this.orbit.yaw - view.yaw) / (Math.PI * 2)) * Math.PI * 2;
+    const { lines, labels } = this.guidesOf(layout);
+    const sets = [pos, lines, Float32Array.from(labels.flatMap((l) => l.at))];
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    for (const s of sets) {
+      for (let i = 0; i < s.length; i++) {
+        lo[i % 3] = Math.min(lo[i % 3]!, s[i]!);
+        hi[i % 3] = Math.max(hi[i % 3]!, s[i]!);
+      }
+    }
+    if (lo[0] === Infinity) return { yaw, pitch: view.pitch, dist: 6, target: new Vector3() };
+    const target = new Vector3((lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2);
+    // From the target: d toward the camera, r to the canvas's right, u up it (placeCamera's angles).
+    const cp = Math.cos(view.pitch);
+    const d = new Vector3(cp * Math.sin(view.yaw), Math.sin(view.pitch), cp * Math.cos(view.yaw));
+    const r = new Vector3(Math.cos(view.yaw), 0, -Math.sin(view.yaw));
+    const u = d.clone().cross(r);
+    const margin = 1.1;
+    const q = new Vector3();
+    let dist = 0;
+    for (const s of sets) {
+      for (let i = 0; i < s.length; i += 3) {
+        q.set(s[i]! - target.x, s[i + 1]! - target.y, s[i + 2]! - target.z);
+        dist = Math.max(dist, Math.max((Math.abs(q.dot(r)) * margin) / th, (Math.abs(q.dot(u)) * margin) / tv) + q.dot(d));
+      }
+    }
+    return { yaw, pitch: view.pitch, dist: dist + 0.1, target };
   }
 
   private placeCamera(): void {
@@ -1235,7 +1348,7 @@ export class BrainScene {
     if (this.mix < 1) {
       this.mix = Math.min(1, (now - this.moveStart) / this.moveMs);
       this.applyMix();
-      if (this.mix >= 1) this.buildRings();
+      if (this.mix >= 1) this.buildGuides();
       this.dirty = true;
     }
     if (this.grow < 1) {
@@ -1257,7 +1370,7 @@ export class BrainScene {
       }
       this.dirty = true;
     }
-    if (this.turning && this.mode === 'full' && this.layout !== 'clusters' && this.grow >= 0) {
+    if (this.turning && this.mode === 'full' && this.layoutTurns && this.grow >= 0) {
       this.orbit.yaw += dt * 0.08;
       if (this.goal) this.goal.yaw = this.orbit.yaw;
       this.dirty = true;

@@ -100,9 +100,15 @@ function hubPoints(data: BrainData, points: LayoutPoint[], indexOf: Map<number, 
   for (const hub of data.hubs) {
     const members = hub.entries.map((id) => indexOf.get(id)).filter((i): i is number => i !== undefined);
     if (!members.length) continue;
-    // A loop, not Math.max(...): a hub can hold more entries than a call can take arguments.
+    // A loop, not Math.max(...): a hub can hold more entries than a call can take arguments. An undated entry's time
+    // arrives as null (unpack.ts), which Math.max would read as 0, so it is skipped; a hub whose entries are all
+    // undated is undated like them, rather than dated 1 January 1970 (where Calendar and Stream would draw it).
     let time = -Infinity;
-    for (const i of members) time = Math.max(time, points[i]!.time);
+    for (const i of members) {
+      const t = points[i]!.time;
+      if (Number.isFinite(t)) time = Math.max(time, t);
+    }
+    if (time === -Infinity) time = points[members[0]!]!.time;
     const point: LayoutPoint = {
       id: -hub.id,
       kind: 1,

@@ -92,6 +92,7 @@ A browser extension, Notion and Evernote connectors, mobile apps, sync between c
 | v0.3.0 | The update stream: live capture, background organising of new entries, `skeinwise model` |
 | v1.0.0 | The app: first run, the 3D brain, the reader, hubs, the timeline, themes, the command bar and settings. Agent memory over MCP, with a token for each agent. `setup`, `connect` and `doctor`. Export. Word (.docx) imports |
 | v1.1.2 | The MCP tools that move the open app, and the UI revamp |
+| v1.1.3 | The brain's time layouts: Stream, Week clock and Calendar |
 | Later | Work tools: read-only Gmail, Google Calendar, Todoist and Slack connectors, and the rest of README's [Coming later](../README.md#coming-later) |
 
 History: the first plan split the app and the MCP servers into v0.4.0 and v0.5.0; they ship together as v1.0.0.

@@ -50,6 +50,9 @@ async function applySeed(): Promise<void> {
   switch (seed) {
     case 'rings':
     case 'clusters':
+    case 'stream':
+    case 'clock':
+    case 'calendar':
       setState({ view: 'brain', layout: seed });
       break;
     // The brain opens on Clusters, so the Brain layout has a seed of its own.

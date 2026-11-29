@@ -1,0 +1,18 @@
+/* The brain's Layout bar on a phone (views/BrainView.tsx). With Week clock and Calendar it holds six layouts, and at the
+   usual 13-pixel text and 11 pixels a side they ran past a 390-pixel screen with the How to read this button (t1.css)
+   beside them. In compact each layout's button takes the small text size and 4 pixels a side, and the bar's gap is
+   6 pixels: measured in the e2e browser at 390 pixels, the bar then ends at 384, inside the screen, and
+   e2e/t2.e2e.ts checks every layout and the button fit. On a narrower phone the bar stops 4 pixels short of the
+   right edge: the layouts scroll inside it and the button stays in sight. Size and spacing only, no colour changes,
+   so no new text pairing. */
+
+.compact .brain-layouts {
+  gap: 6px;
+  max-width: calc(100% - 14px);
+}
+
+.compact .brain-layouts .segmented button {
+  padding-left: 4px;
+  padding-right: 4px;
+  font-size: var(--text-small);
+}

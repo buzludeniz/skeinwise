@@ -9,9 +9,12 @@ import { PartCard } from '../brain/PartCard.tsx';
 import { indexOfPoint, KIND_NAMES, type Part, partAt } from '../brain/parts.ts';
 import { useBrainModel, useBrainScene } from '../brain/useBrain.ts';
 import '../brain/brain.css';
+import '../styles/t1.css';
+import '../styles/t2.css';
 import { fmtDate, fmtNum, plural, speakerName } from '../format.ts';
 import { type ColourGrouping, GROUPING_LABELS } from '../groups.ts';
 import type { Layout } from '../layout.ts';
+import { isTimeKey, TIME_LAYOUTS } from '../layouts/index.ts';
 import { ADD_STEP } from '../nextStep.ts';
 import { LINE_MAKERS_LINE } from '../provenance.ts';
 import { setState, useApp } from '../store.ts';
@@ -24,7 +27,13 @@ const LAYOUTS: [Layout, string][] = [
   ['brain', 'Brain'],
   ['rings', 'Activity'],
   ['clusters', 'Clusters'],
+  ['stream', 'Stream'],
+  ['clock', 'Week clock'],
+  ['calendar', 'Calendar'],
 ];
+
+/** The layouts whose box opens by itself: the ones laid out by time, which are read differently from the rest. */
+const opensHelp = (layout: Layout): boolean => layout === 'rings' || isTimeKey(layout);
 
 /** What the screen reader hears when a point is selected. */
 function selectedText(part: Part): string {
@@ -46,13 +55,13 @@ export function BrainView() {
   const compact = useApp((s) => s.compact);
   const clip = useApp((s) => s.clip);
   const [settings, setSettings] = useState(false);
-  const [help, setHelp] = useState(layout === 'rings');
+  const [help, setHelp] = useState(opensHelp(layout));
   // The selected point, by its point id (an entry id, or a hub id negated), so it outlives a regroup or a reload.
   const [selected, setSelected] = useState<{ point: number; keyboard: boolean } | null>(null);
   const index = selected && model ? indexOfPoint(model, selected.point) : -1;
   const part = index >= 0 && model && brain ? partAt(model, brain, index) : null;
 
-  useEffect(() => setHelp(layout === 'rings'), [layout]);
+  useEffect(() => setHelp(opensHelp(layout)), [layout]);
 
   // The scene is shared with the Timeline's strip, which has no selection: leaving the Brain clears it.
   useEffect(() => () => scene?.select(-1), [scene]);
@@ -345,6 +354,17 @@ function ReadingBox({ layout, onClose }: { layout: Layout; onClose: () => void }
           <dd>When. The centre is the first year; each ring outward is a year, and each slice a month.</dd>
           <dt>Colour</dt>
           <dd>The month, so the same season lines up from year to year.</dd>
+          <dt>Size</dt>
+          <dd>Notes are larger than messages, and grow with each link.</dd>
+          <dt>Lines</dt>
+          <dd>Threads join messages in one chat; arcs are links between notes.</dd>
+        </dl>
+      ) : isTimeKey(layout) ? (
+        <dl>
+          <dt>Place</dt>
+          <dd>{TIME_LAYOUTS[layout].reading}</dd>
+          <dt>Colour</dt>
+          <dd>The group from the legend.</dd>
           <dt>Size</dt>
           <dd>Notes are larger than messages, and grow with each link.</dd>
           <dt>Lines</dt>

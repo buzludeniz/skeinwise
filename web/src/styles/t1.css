@@ -1,0 +1,22 @@
+/* The brain's Layout bar on a phone (views/BrainView.tsx). With Stream it holds four layouts, and with the How to read
+   this button's words it runs past the right edge of a 390-pixel screen. In compact the button shows only its icon; its
+   words stay as its name, hidden the way .sr-only hides them, so a screen reader still says "How to read this". No
+   colour changes, so no new text pairing. */
+
+.compact .brain-layouts > .btn-small {
+  flex: none;
+  width: 28px;
+  padding: 0;
+}
+
+.compact .brain-layouts > .btn-small > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
