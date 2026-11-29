@@ -15,8 +15,6 @@ import { quietAgents } from './agents.ts';
 import { runFolder } from './run.ts';
 
 const CLI = join(import.meta.dirname, '..', 'src', 'cli.ts');
-/** Ports other Skeinwise servers and model servers on this computer use, and the other e2e tests' port. */
-const TAKEN = new Set([7319, 7461, 7493, 8731]);
 
 let dir = '';
 let home = '';
@@ -46,8 +44,9 @@ test.beforeAll(async () => {
   execFileSync(process.execPath, [CLI, 'demo'], { env, stdio: 'ignore' });
   execFileSync(process.execPath, [CLI, 'config', 'localUrl', `http://127.0.0.1:${await closedPort()}/v1`], { env, stdio: 'ignore' });
   execFileSync(process.execPath, [CLI, 'run', 'all', '--engine', 'none'], { env, stdio: 'ignore' });
-  do port = await closedPort();
-  while (TAKEN.has(port));
+  // A port the system picks from its range for short-lived ones (from 32768 up on Linux, 49152 on macOS), so never the
+  // fixed port of the app or a model server running here, nor the other e2e tests' port.
+  port = await closedPort();
 });
 
 test.afterAll(async () => {
