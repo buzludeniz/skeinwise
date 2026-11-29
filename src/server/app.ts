@@ -1,6 +1,7 @@
 // The app's HTTP handler: a JSON API over the record, and the built page. Every API call needs the per-install token
-// in the X-Skeinwise-Token header, or the key of a browser the person chose to remember (./browsers.ts); requests must
-// name this server's own host, so pages from other sites can't reach it.
+// in the X-Skeinwise-Token header, or the key of a browser the person chose to remember (./browsers.ts), which reaches
+// only the routes COOKIE_ROUTES lists; requests must name this server's own host, so pages from other sites can't
+// reach it.
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
@@ -15,7 +16,7 @@ import { type ModelDeps, readServerKey } from '../organiser/model.ts';
 import { undoRun } from '../organiser/runs.ts';
 import type { Store } from '../store/store.ts';
 import { connectFromPage, connectRows, type PanelDeps } from './agent-connect.ts';
-import { browserOfCookie, forgetAllBrowsers, forgetBrowser, forgetCookie, listBrowsers, rememberBrowser, rememberCookie } from './browsers.ts';
+import { browserOfCookie, forgetAllBrowsers, forgetBrowser, forgetCookie, listBrowsers, recordId, rememberBrowser, rememberCookie } from './browsers.ts';
 import { streamAsk } from './ask-stream.ts';
 import { backup } from './backup.ts';
 import { cellEntries, parseFilter, tableCounts, type TableProp, tides, timelineBuckets } from './buckets.ts';
@@ -24,6 +25,7 @@ import { findAgents, findSources, preview } from './found.ts';
 import { hubVersions } from './hub-versions.ts';
 import type { AppLive } from './live.ts';
 import { appendDaily, createNote, NoteError, noteTitles, ownFile, saveEntry } from './notes.ts';
+import { CODE_SECONDS, identityProof, OpenCodes } from './open-codes.ts';
 import { paRoutes } from './pa.ts';
 import { projects } from './projects.ts';
 import { answerQuestion, isQuestionKey, questionEntries, type QuestionKey } from './questions.ts';
@@ -77,6 +79,8 @@ export interface AppContext {
   uploadLimit?: number;
   /** How the Connect buttons start Skeinwise and find claude; this process and the usual folders unless a test says. */
   connectDeps?: PanelDeps;
+  /** The one-time codes `skeinwise open` and `serve --open` hand the page (./open-codes.ts); the handler's own if not given. */
+  codes?: OpenCodes;
 }
 
 export class HttpError extends Error {
@@ -97,6 +101,8 @@ interface Req {
   json: () => Promise<Record<string, unknown>>;
   /** How the request got in: the run token in its header, or a remembered browser's cookie. */
   via: 'token' | 'browser';
+  /** The remembered browser whose cookie came with the request, either way in; the page marks it "this browser". */
+  browser: string | null;
 }
 
 /** A handler's answer when it has written the response itself. */
@@ -105,6 +111,122 @@ const STREAMED = Symbol('streamed');
 type Handler = (req: Req) => unknown;
 
 const JSON_LIMIT = 2 * 1024 * 1024;
+
+/**
+ * What a remembered browser's cookie opens: reading the record and using it as the page does. Whatever changes who can
+ * reach the record needs the run token in the header: connecting an agent, unlocking, remembering, listing or
+ * forgetting other browsers, a code for `skeinwise open`, and the settings COOKIE_SETTINGS leaves out. It is an
+ * allow-list, so a route added later is token-only until it is named here. In a path, :n is a number, :key a
+ * question's key, :loop a loop's id and :name a saved view's name.
+ *
+ * The cookie can be replayed outside a browser by anything that got it (docs/security.md says how), so this list,
+ * not the Sec-Fetch-Site check, is what limits it.
+ */
+export const COOKIE_ROUTES: readonly string[] = [
+  // The app itself. Locking only takes access away; quitting stops the server.
+  'GET /api/status',
+  'POST /api/lock',
+  'POST /api/quit',
+  'GET /api/settings',
+  'PUT /api/settings',
+  'GET /api/stats',
+  // Reading the record.
+  'GET /api/sources',
+  'GET /api/brain',
+  'GET /api/entries/:n',
+  'GET /api/threads/:n',
+  'GET /api/search',
+  'GET /api/ask',
+  'GET /api/ask/stream',
+  'GET /api/window/stream',
+  'GET /api/claim',
+  'GET /api/timeline',
+  'GET /api/table',
+  'GET /api/table/cell',
+  'GET /api/tides',
+  'GET /api/questions/:key',
+  'GET /api/questions/:key/entries',
+  'GET /api/you',
+  'GET /api/notes',
+  'GET /api/found',
+  'GET /api/agents',
+  'GET /api/agents/connect',
+  'GET /api/model/test',
+  'GET /api/organiser',
+  'GET /api/hubs/:n',
+  'GET /api/hubs/:n/versions',
+  'GET /api/projects',
+  'GET /api/requests',
+  'GET /api/folders/map',
+  'GET /api/organise',
+  'GET /api/links',
+  'GET /api/links/:n',
+  'GET /api/views',
+  'GET /api/pa/today',
+  'GET /api/pa/loops',
+  'GET /api/pa/tasks',
+  'GET /api/pa/reminders',
+  // Using it: notes, imports, the organiser and its corrections, agents' waiting requests, the assistant, views.
+  'POST /api/sources/:n',
+  'PUT /api/entries/:n',
+  'POST /api/threads/:n/not-mine',
+  'POST /api/notes',
+  'POST /api/daily',
+  'POST /api/found/preview',
+  'POST /api/import',
+  'POST /api/upload',
+  'POST /api/upload/finish',
+  'POST /api/backup',
+  'POST /api/hubs/:n/rename',
+  'POST /api/hubs/:n/delete',
+  'POST /api/review/:n',
+  'POST /api/runs/:n/undo',
+  'POST /api/requests/:n/confirm',
+  'POST /api/requests/:n/refuse',
+  'POST /api/folders/merge',
+  'POST /api/organise/preview',
+  'POST /api/organise',
+  'POST /api/pa/brief',
+  'POST /api/pa/loops/find',
+  'POST /api/pa/loops/:loop',
+  'POST /api/pa/loops/:loop/task',
+  'POST /api/pa/tasks',
+  'PUT /api/pa/tasks/:n',
+  'POST /api/pa/tasks/:n/delete',
+  'POST /api/pa/reminders/:n/dismiss',
+  'POST /api/pa/reminders/:n/snooze',
+  'POST /api/views/draw',
+  'POST /api/views/data',
+  'POST /api/views',
+  'POST /api/views/:name/delete',
+  // This browser, and forgetting it.
+  'GET /api/browser',
+  'POST /api/browser/forget',
+];
+
+/**
+ * The settings a remembered browser may change: how the page looks and what it shows. The rest (the model and where
+ * words go, the usage cap, exclusions, Live capture, sync, proof of date) needs the token.
+ */
+export const COOKIE_SETTINGS: readonly string[] = ['firstRunDone', 'recordLive', 'appearance', 'brain', 'agents', 'bringIn', 'lab', 'backup'];
+
+/** The answer to a remembered browser asking for something only the token may do; the page shows the same line. */
+export const TOKEN_ONLY = 'To change this, open Skeinwise with `skeinwise open`.';
+
+const PARAMS: Record<string, string> = { ':n': '\\d+', ':key': '[a-z]+', ':loop': '\\d+-[0-9a-f]{10}', ':name': '[^/]{1,80}' };
+const COOKIE_PATTERNS = COOKIE_ROUTES.map((route) => {
+  const [method, path] = route.split(' ') as [string, string];
+  const source = path
+    .split('/')
+    .map((part) => PARAMS[part] ?? part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('/');
+  return { method, path: new RegExp(`^${source}$`) };
+});
+
+/** Whether a remembered browser's cookie opens this method and path. */
+export function cookieMay(method: string, path: string): boolean {
+  return COOKIE_PATTERNS.some((r) => r.method === method && r.path.test(path));
+}
 
 async function readJson(raw: IncomingMessage): Promise<Record<string, unknown>> {
   const type = raw.headers['content-type'] ?? '';
@@ -207,9 +329,27 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
     return { locked: readAccess(home).locked };
   };
   const uploads = resolve(home, 'imports');
+  const codes = ctx.codes ?? new OpenCodes();
+  // The open answers of each remembered browser that came in on its cookie: its streams above all. Forgetting the
+  // browser ends them, so a forgotten key stops reading at once, not at its next request.
+  const opened = new Map<string, Set<ServerResponse>>();
+  const follow = (browser: string, res: ServerResponse) => {
+    const set = opened.get(browser) ?? new Set<ServerResponse>();
+    opened.set(browser, set);
+    set.add(res);
+    res.once('close', () => {
+      set.delete(res);
+      if (!set.size && opened.get(browser) === set) opened.delete(browser);
+    });
+  };
+  /** Ends the open answers of these browsers (all of them for null), except the one asking. */
+  const cut = (browsers: string[] | null, asking: ServerResponse) => {
+    for (const [browser, set] of opened) {
+      if (browsers && !browsers.includes(browser)) continue;
+      for (const res of set) if (res !== asking) res.destroy();
+    }
+  };
   /** An agent request's number when it is waiting, else a 404 decided from the list, never from an error's text. */
-  /** The remembered browser this request came from, if its cookie came with it: the page marks it "this browser". */
-  const thisBrowser = (req: Req): string | null => browserOfCookie(home, req.raw.headers.cookie, new Date())?.id ?? null;
   const waitingRequest = (n: number): number => {
     if (!pendingRequests(home, new Date().toISOString()).some((r) => r.id === n)) throw new HttpError(404, `No agent request ${n} is waiting`);
     return n;
@@ -253,7 +393,9 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
 
     ['GET', /^\/api\/settings$/, () => readConfig(home)],
     ['PUT', /^\/api\/settings$/, async (req) => {
-      const saved = writeConfig(home, await req.json());
+      const patch = await req.json();
+      if (req.via === 'browser' && Object.keys(patch).some((key) => !COOKIE_SETTINGS.includes(key))) throw new HttpError(403, TOKEN_ONLY);
+      const saved = writeConfig(home, patch);
       ctx.live.set(saved.recordLive);
       return saved;
     }],
@@ -435,27 +577,41 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
     // The Connect buttons (Settings, AI agents). Never a token: see ./agent-connect.ts.
     ['GET', /^\/api\/agents\/connect$/, () => ({ agents: connectRows(home, ctx.env ?? process.env) })],
     // Remembered browsers (./browsers.ts). Only the token opens a new one, so a remembered browser can't keep itself
-    // remembered past its 30 days.
+    // remembered past its 30 days, and only the token lists or forgets the others. A browser that already holds a key
+    // gives it up for the new one, so each browser has one key at a time.
     ['POST', /^\/api\/browser\/remember$/, (req) => {
-      if (req.via !== 'token') throw new HttpError(403, 'Open the address skeinwise serve printed to remember this browser.');
+      if (req.browser) {
+        forgetBrowser(home, req.browser, new Date());
+        cut([req.browser], req.res);
+      }
       const { key, browser } = rememberBrowser(home, new Date());
       req.res.setHeader('Set-Cookie', rememberCookie(home, key));
       return { browser };
     }],
-    ['GET', /^\/api\/browsers$/, (req) => ({ browsers: listBrowsers(home, new Date(), thisBrowser(req)) })],
+    ['GET', /^\/api\/browser$/, (req) => ({ browser: req.browser ? (listBrowsers(home, new Date(), req.browser).find((b) => b.current) ?? null) : null })],
+    ['POST', /^\/api\/browser\/forget$/, (req) => {
+      if (!req.browser) throw new HttpError(404, 'This browser isn\'t remembered');
+      forgetBrowser(home, req.browser, new Date());
+      cut([req.browser], req.res);
+      req.res.setHeader('Set-Cookie', forgetCookie(home));
+      return { browser: null };
+    }],
+    ['GET', /^\/api\/browsers$/, (req) => ({ browsers: listBrowsers(home, new Date(), req.browser) })],
     ['POST', /^\/api\/browsers\/([0-9a-f]{16})\/forget$/, (req) => {
       const id = req.params[0]!;
-      // Which browser asked is known only until its key is forgotten.
-      const current = thisBrowser(req);
       if (!forgetBrowser(home, id, new Date())) throw new HttpError(404, 'No such remembered browser');
-      if (id === current) req.res.setHeader('Set-Cookie', forgetCookie(home));
-      return { browsers: listBrowsers(home, new Date(), current) };
+      cut([id], req.res);
+      if (id === req.browser) req.res.setHeader('Set-Cookie', forgetCookie(home));
+      return { browsers: listBrowsers(home, new Date(), req.browser) };
     }],
     ['POST', /^\/api\/browsers\/forget$/, (req) => {
       forgetAllBrowsers(home);
+      cut(null, req.res);
       req.res.setHeader('Set-Cookie', forgetCookie(home));
       return { browsers: [] };
     }],
+    // `skeinwise open` and `serve --open`: a one-time code for the address, so the token stays off the command line.
+    ['POST', /^\/api\/open-code$/, () => ({ code: codes.mint(), seconds: CODE_SECONDS })],
     ['POST', /^\/api\/agents\/connect$/, async (req) => {
       try {
         return connectFromPage(home, ctx.env ?? process.env, await req.json(), ctx.connectDeps);
@@ -572,6 +728,19 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
     return new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
   };
 
+  /** Sec-Fetch-Site says this page made the request; a browser sets it, so it is missing only outside one (`needed`). */
+  const fromThisPage = (raw: IncomingMessage, needed = false): boolean => {
+    const site = raw.headers['sec-fetch-site'];
+    return site === 'same-origin' || (!needed && site === undefined);
+  };
+
+  /** GET /api/identity: which record this server keeps, its pid, and, for a nonce, proof that it holds the token. */
+  const identity = (nonce: string | null) => ({
+    record: recordId(home),
+    pid: process.pid,
+    proof: nonce === null ? null : identityProof(ctx.token, nonce),
+  });
+
   const send = (raw: IncomingMessage, res: ServerResponse, status: number, value: unknown) => {
     let body: Buffer = Buffer.from(JSON.stringify(value));
     const headers: Record<string, string> = {
@@ -651,17 +820,30 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
       const origin = raw.headers.origin;
       if (origin && !allowedHosts().has(origin.replace(/^https?:\/\//, ''))) throw new HttpError(403, 'Wrong origin');
       const method = raw.method ?? 'GET';
+      // The two calls that need no token: who answers on this port, and trading a one-time code for the token.
+      if (url.pathname === '/api/identity' && method === 'GET') {
+        send(raw, res, 200, identity(url.searchParams.get('nonce')));
+        return;
+      }
+      if (url.pathname === '/api/code' && method === 'POST') {
+        // Only the page trades a code: a browser sends an Origin with every POST, and it matched above.
+        if (!origin || !fromThisPage(raw)) throw new HttpError(403, FROM_PAGE);
+        if (!codes.take((await readJson(raw)).code)) throw new HttpError(403, 'This address worked once and has run out. Run skeinwise open again.');
+        send(raw, res, 200, { token: ctx.token });
+        return;
+      }
       const given = raw.headers['x-skeinwise-token'];
+      const browser = browserOfCookie(home, raw.headers.cookie, new Date())?.id ?? null;
       let via: Req['via'] = 'token';
       if (!sameToken(Array.isArray(given) ? given[0] : given, ctx.token)) {
-        if (!browserOfCookie(home, raw.headers.cookie, new Date())) throw new HttpError(401, 'Missing or wrong token');
+        if (!browser) throw new HttpError(401, 'Missing or wrong token');
         // A browser sends the cookie with any request to this address, whichever page made it, and SameSite doesn't
         // help: every port of 127.0.0.1 is the same site, so a page another program serves here counts as one. So a
         // request on the cookie must show it came from this page: Sec-Fetch-Site, which browsers set themselves, must
-        // say same-origin when sent, and a request that can change something must carry an Origin, which matched above.
-        const site = raw.headers['sec-fetch-site'];
-        if (site !== undefined && site !== 'same-origin') throw new HttpError(403, 'Only the Skeinwise page can use this browser\'s key');
-        if (method !== 'GET' && method !== 'HEAD' && !origin) throw new HttpError(403, 'Only the Skeinwise page can use this browser\'s key');
+        // say same-origin, and a request that can change something must carry an Origin, which matched above. Neither
+        // stops a program that replays the cookie with headers of its own: COOKIE_ROUTES is what limits that.
+        if (!fromThisPage(raw, true)) throw new HttpError(403, FROM_PAGE);
+        if (method !== 'GET' && method !== 'HEAD' && !origin) throw new HttpError(403, FROM_PAGE);
         via = 'browser';
       }
       let pathMatched = false;
@@ -670,9 +852,11 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
         if (!match) continue;
         pathMatched = true;
         if (m !== method) continue;
+        if (via === 'browser' && !cookieMay(method, url.pathname)) throw new HttpError(403, TOKEN_ONLY);
         if (!/^\/api\/(status|unlock|quit)$/.test(url.pathname) && locked()) throw new HttpError(423, 'Skeinwise is locked');
+        if (via === 'browser') follow(browser!, res);
         let body: Promise<Record<string, unknown>> | undefined;
-        const req: Req = { method, url, params: match.slice(1), raw, res, json: () => (body ??= readJson(raw)), via };
+        const req: Req = { method, url, params: match.slice(1), raw, res, json: () => (body ??= readJson(raw)), via, browser };
         const answer = await handler(req);
         if (answer !== STREAMED) send(raw, res, 200, answer);
         return;
@@ -710,6 +894,7 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
 }
 
 const OUTSIDE_SCAN = 'Skeinwise brings in only what it found for you. To add something else, upload it.';
+const FROM_PAGE = "Only the Skeinwise page can use this browser's key";
 
 /** Absolute paths in a message: POSIX ones and Windows drive paths, each starting a word or a quoted part. */
 const ABSOLUTE_PATH = /(?<=^|[\s'"`(=])(?:\/|[A-Za-z]:\\)[^\s'"`),;]*/g;

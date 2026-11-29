@@ -81,8 +81,8 @@ ${LIVE_HELP}
       --open                Open the browser too
       --keep-token          Keep the last run's token, so an open page or bookmark still works
                             (by default each start makes a new one)
-  open                      Open the running app in your browser, at its address with the token
-      --print               Print that address instead
+  open                      Open the running app in your browser, with an address that works once
+      --print               Print that address instead (it works for a minute)
 
 Organising (every run can be undone):
   run <task|all>            Run one task, or all in order: tag, file, link, hub, layer, review

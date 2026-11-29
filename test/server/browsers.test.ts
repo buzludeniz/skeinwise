@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { main } from '../../src/cli.ts';
 import { loadConfig, saveConfig } from '../../src/config.ts';
+import { COOKIE_ROUTES, COOKIE_SETTINGS, cookieMay, TOKEN_ONLY } from '../../src/server/app.ts';
 import { cookieName } from '../../src/server/browsers.ts';
 import { type Running, startServer } from '../../src/server/serve.ts';
 import { expectMode } from '../modes.ts';
@@ -56,7 +57,33 @@ function call(method: string, path: string, headers: Record<string, string> = {}
 
 const withToken = () => ({ 'X-Skeinwise-Token': app.token });
 const origin = () => ({ Origin: `http://127.0.0.1:${app.port}` });
-const cookie = (key: string) => ({ Cookie: `other=1; ${cookieName(home)}=${key}` });
+/** The cookie alone, as a program replaying it would send it. */
+const bare = (key: string) => ({ Cookie: `other=1; ${cookieName(home)}=${key}` });
+/** The cookie as this page's own requests carry it: the browser adds Sec-Fetch-Site itself. */
+const cookie = (key: string) => ({ ...bare(key), 'Sec-Fetch-Site': 'same-origin' });
+const FROM_PAGE = "Only the Skeinwise page can use this browser's key";
+
+/** Opens a GET that streams (window/stream): `closed` settles when the server ends it, and `stop` ends it from this side. */
+function openStream(path: string, headers: Record<string, string>): Promise<{ status: number; closed: Promise<void>; stop: () => void }> {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      { host: '127.0.0.1', port: app.port, method: 'GET', path: `/api/${path}`, headers: { Host: `127.0.0.1:${app.port}`, ...headers } },
+      (res) => {
+        res.resume();
+        const closed = new Promise<void>((done) => {
+          res.on('close', () => done());
+          res.on('error', () => done());
+        });
+        resolve({ status: res.statusCode ?? 0, closed, stop: () => req.destroy() });
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+const within = (p: Promise<void>, ms: number) =>
+  Promise.race([p.then(() => 'closed'), new Promise((r) => setTimeout(() => r('still open'), ms))]);
 
 /** Remembers this "browser" with the run token and hands back its key, as the cookie would hold it. */
 async function remember(): Promise<{ key: string; id: string; answer: Answer }> {
@@ -105,23 +132,28 @@ describe('remembering a browser', () => {
     // A remembered browser can't remember itself again, so it can't stretch its 30 days.
     const again = await call('POST', 'browser/remember', { ...cookie(key), ...origin() }, {});
     expect(again.status).toBe(403);
+    expect(again.body.error).toBe(TOKEN_ONLY);
     expect(again.cookies).toEqual([]);
   });
 
-  it('opens the record with the cookie alone, from this page', async () => {
+  it('opens the record with the cookie from this page, and refuses the cookie without Sec-Fetch-Site', async () => {
     const { key } = await remember();
     expect((await call('GET', 'status', cookie(key))).status).toBe(200);
-    expect((await call('GET', 'status', { ...cookie(key), 'Sec-Fetch-Site': 'same-origin' })).status).toBe(200);
-    expect((await call('POST', 'unlock', { ...cookie(key), ...origin(), 'Sec-Fetch-Site': 'same-origin' }, {})).status).toBe(200);
+    expect((await call('GET', 'entries/1', cookie(key))).status).not.toBe(403);
+    // A browser sets Sec-Fetch-Site on every request, so a cookie without it came from something else.
+    const replayed = await call('GET', 'status', bare(key));
+    expect(replayed.status).toBe(403);
+    expect(replayed.body.error).toBe(FROM_PAGE);
+    expect((await call('POST', 'lock', { ...bare(key), ...origin() }, {})).status).toBe(403);
   });
 
   it('refuses the cookie from any other page: no Origin on a change, a wrong Origin, or another site', async () => {
     const { key } = await remember();
-    const noOrigin = await call('POST', 'unlock', cookie(key), {});
+    const noOrigin = await call('POST', 'notes', cookie(key), {});
     expect(noOrigin.status).toBe(403);
-    expect(noOrigin.body.error).toBe("Only the Skeinwise page can use this browser's key");
-    expect((await call('POST', 'unlock', { ...cookie(key), Origin: 'http://127.0.0.1:8080' }, {})).status).toBe(403);
-    expect((await call('POST', 'unlock', { ...cookie(key), Origin: 'null' }, {})).status).toBe(403);
+    expect(noOrigin.body.error).toBe(FROM_PAGE);
+    expect((await call('POST', 'notes', { ...cookie(key), Origin: 'http://127.0.0.1:8080' }, {})).status).toBe(403);
+    expect((await call('POST', 'notes', { ...cookie(key), Origin: 'null' }, {})).status).toBe(403);
     // Every port of 127.0.0.1 is the same site, so a page another program serves there still sends the cookie.
     expect((await call('GET', 'status', { ...cookie(key), 'Sec-Fetch-Site': 'same-site' })).status).toBe(403);
     expect((await call('GET', 'status', { ...cookie(key), 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403);
@@ -147,13 +179,16 @@ describe('remembering a browser', () => {
     writeFileSync(file, saved);
     expect((await call('GET', 'status', cookie(key))).status).toBe(200);
 
-    // Forgotten, from the page: the answer takes the cookie back too.
-    const forgot = await call('POST', `browsers/${id}/forget`, { ...cookie(key), ...origin() }, {});
+    // Forgotten, by the page on its own key: the answer takes the cookie back too.
+    expect((await call('GET', 'browser', cookie(key))).body.browser).toMatchObject({ id, current: true });
+    const forgot = await call('POST', 'browser/forget', { ...cookie(key), ...origin() }, {});
     expect(forgot.status).toBe(200);
     expect(forgot.cookies).toEqual([`${cookieName(home)}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`]);
-    expect(forgot.body.browsers.map((b: { id: string }) => b.id)).not.toContain(id);
+    expect(forgot.body).toEqual({ browser: null });
     expect((await call('GET', 'status', cookie(key))).status).toBe(401);
+    expect((await call('GET', 'browsers', withToken())).body.browsers.map((b: { id: string }) => b.id)).not.toContain(id);
     expect((await call('POST', `browsers/${id}/forget`, withToken(), {})).status).toBe(404);
+    expect((await call('POST', 'browser/forget', withToken(), {})).status).toBe(404);
   });
 
   it('leaves the token header as it was', async () => {
@@ -165,9 +200,9 @@ describe('remembering a browser', () => {
     expect((await call('POST', 'unlock', { ...withToken(), Origin: 'http://localhost:1' }, {})).status).toBe(403);
   });
 
-  it('lists the remembered browsers, marks this one, and forgets them all', async () => {
+  it('lists the remembered browsers with the token, marks this one, and forgets them all', async () => {
     const { key, id } = await remember();
-    const listed = await call('GET', 'browsers', cookie(key));
+    const listed = await call('GET', 'browsers', { ...withToken(), ...cookie(key) });
     expect(listed.status).toBe(200);
     expect(listed.body.browsers.length).toBeGreaterThan(1);
     expect(listed.body.browsers.filter((b: { current: boolean }) => b.current).map((b: { id: string }) => b.id)).toEqual([id]);
@@ -175,11 +210,99 @@ describe('remembering a browser', () => {
     // With the header and no cookie, none of them is this one.
     expect((await call('GET', 'browsers', withToken())).body.browsers.some((b: { current: boolean }) => b.current)).toBe(false);
 
-    const all = await call('POST', 'browsers/forget', { ...cookie(key), ...origin() }, {});
+    const all = await call('POST', 'browsers/forget', { ...withToken(), ...cookie(key), ...origin() }, {});
     expect(all.status).toBe(200);
     expect(all.body).toEqual({ browsers: [] });
     expect(all.cookies[0]).toMatch(/; Max-Age=0$/);
     expect((await call('GET', 'status', cookie(key))).status).toBe(401);
+  });
+
+  it('lets the cookie read and use the record, and nothing that changes who reaches it (an allow-list)', async () => {
+    const { key, id } = await remember();
+    const other = await remember();
+    const asCookie = { ...cookie(key), ...origin() };
+    for (const [method, path, body] of [
+      ['POST', 'agents/connect', { client: 'cursor', write: true }],
+      ['POST', 'unlock', {}],
+      ['POST', 'window', {}],
+      ['POST', 'browser/remember', {}],
+      ['GET', 'browsers', undefined],
+      ['POST', `browsers/${other.id}/forget`, {}],
+      ['POST', 'browsers/forget', {}],
+      ['POST', 'open-code', {}],
+    ] as const) {
+      const answer = await call(method, path, method === 'GET' ? cookie(key) : asCookie, body);
+      expect([path, answer.status, answer.body.error]).toEqual([path, 403, TOKEN_ONLY]);
+    }
+    // The other browser is still remembered, and this one too.
+    expect((await call('GET', 'status', cookie(other.key))).status).toBe(200);
+    expect((await call('GET', 'browser', cookie(key))).body.browser.id).toBe(id);
+
+    // Settings: how the page looks, yes; the cap, the model, exclusions, no, and nothing of a refused patch is saved.
+    const before = (await call('GET', 'settings', cookie(key))).body;
+    const refused = await call('PUT', 'settings', asCookie, { firstRunDone: true, usageCap: { monthlyTokens: 1 } });
+    expect([refused.status, refused.body.error]).toEqual([403, TOKEN_ONLY]);
+    for (const patch of [{ exclusions: { rules: [] } }, { ai: { local: { address: 'http://127.0.0.1:1', model: 'x' } } }, { proofOfDate: true }, { sync: { folder: '/x' } }, { live: { organise: true } }]) {
+      expect((await call('PUT', 'settings', asCookie, patch)).status).toBe(403);
+    }
+    expect((await call('GET', 'settings', cookie(key))).body).toEqual(before);
+    const looks = await call('PUT', 'settings', asCookie, { brain: { labels: !before.brain.labels } });
+    expect(looks.status).toBe(200);
+    expect(looks.body.brain.labels).toBe(!before.brain.labels);
+    expect(COOKIE_SETTINGS).not.toContain('usageCap');
+  });
+
+  it('names its routes in a list a new route is not on', () => {
+    for (const route of COOKIE_ROUTES) expect(route).toMatch(/^(GET|POST|PUT) \/api\/[a-z/:-]+$/);
+    expect(cookieMay('GET', '/api/entries/12')).toBe(true);
+    expect(cookieMay('GET', '/api/entries/x')).toBe(false);
+    expect(cookieMay('PUT', '/api/entries/12')).toBe(true);
+    expect(cookieMay('POST', '/api/entries/12')).toBe(false);
+    expect(cookieMay('POST', '/api/pa/loops/12-0123456789')).toBe(true);
+    expect(cookieMay('POST', '/api/pa/loops/12-0123456789/task')).toBe(true);
+    expect(cookieMay('POST', '/api/pa/loops/12-0123456789a')).toBe(false);
+    expect(cookieMay('POST', '/api/pa/loops/x/task')).toBe(false);
+    expect(cookieMay('POST', '/api/browser/forget')).toBe(true);
+    for (const route of ['POST /api/agents/connect', 'POST /api/unlock', 'POST /api/browser/remember', 'GET /api/browsers', 'POST /api/browsers/forget', 'POST /api/open-code', 'GET /api/something-new']) {
+      const [method, path] = route.split(' ') as [string, string];
+      expect([route, cookieMay(method, path)]).toEqual([route, false]);
+    }
+  });
+
+  it('gives a browser that is remembered again one key: the old one stops working', async () => {
+    const first = await remember();
+    const again = await call('POST', 'browser/remember', { ...withToken(), ...cookie(first.key), ...origin() }, {});
+    expect(again.status).toBe(200);
+    const key = /=([0-9a-f]{64});/.exec(again.cookies[0]!)![1]!;
+    keys.push(key);
+    expect(key).not.toBe(first.key);
+    expect((await call('GET', 'status', cookie(first.key))).status).toBe(401);
+    expect((await call('GET', 'status', cookie(key))).status).toBe(200);
+    const ids = (await call('GET', 'browsers', withToken())).body.browsers.map((b: { id: string }) => b.id);
+    expect(ids).not.toContain(first.id);
+    expect(ids).toContain(again.body.browser.id);
+  });
+
+  it("closes a forgotten browser's open streams, and leaves the token's and other browsers' open", async () => {
+    const mine = await remember();
+    const other = await remember();
+    const a = await openStream('window/stream', cookie(mine.key));
+    const b = await openStream('window/stream', cookie(mine.key));
+    const theirs = await openStream('window/stream', cookie(other.key));
+    const token = await openStream('window/stream', withToken());
+    expect([a.status, b.status, theirs.status, token.status]).toEqual([200, 200, 200, 200]);
+
+    expect((await call('POST', 'browser/forget', { ...cookie(mine.key), ...origin() }, {})).status).toBe(200);
+    expect(await within(a.closed, 2000)).toBe('closed');
+    expect(await within(b.closed, 2000)).toBe('closed');
+    expect(await within(theirs.closed, 300)).toBe('still open');
+    expect(await within(token.closed, 300)).toBe('still open');
+
+    // Forgetting by id, with the token, closes that browser's too.
+    expect((await call('POST', `browsers/${other.id}/forget`, { ...withToken(), ...origin() }, {})).status).toBe(200);
+    expect(await within(theirs.closed, 2000)).toBe('closed');
+    expect(await within(token.closed, 300)).toBe('still open');
+    token.stop();
   });
 
   it('lets no cookie in while browsers.json cannot be read, and forget all mends it', async () => {

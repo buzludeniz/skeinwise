@@ -14,6 +14,7 @@ import { createHandler } from './app.ts';
 import { readConfig } from './config.ts';
 import { AppLive } from './live.ts';
 import { openBrowser, removeServerFile, writeServerFile } from './open.ts';
+import { OpenCodes } from './open-codes.ts';
 import { loadToken, newToken } from './token.ts';
 import { cleanUploads } from './uploads.ts';
 
@@ -49,6 +50,8 @@ export interface Running {
   token: string;
   /** The address to open, with the token in the fragment (fragments never reach the server's logs). */
   url: string;
+  /** An address with a one-time code instead of the token, for opening a browser by command (./open-codes.ts). */
+  openUrl: () => string;
   close: () => Promise<void>;
 }
 
@@ -93,6 +96,7 @@ export async function startServer(options: StartOptions): Promise<Running> {
   cleanUploads(options.home);
   const scanRoot = options.scanRoot ?? homedir();
   const live = new AppLive(store, options.home, { userHome: scanRoot });
+  const codes = new OpenCodes();
   let port = 0;
   let running: Running | undefined;
   const server = createServer(
@@ -107,6 +111,7 @@ export async function startServer(options: StartOptions): Promise<Running> {
       uploadLimit: options.uploadLimit,
       env: options.env,
       connectDeps: options.connectDeps,
+      codes,
       port: () => port,
       onQuit: () => {
         void running?.close().then(() => options.onQuit?.());
@@ -146,6 +151,7 @@ export async function startServer(options: StartOptions): Promise<Running> {
     port,
     token,
     url: `http://127.0.0.1:${port}/#token=${token}`,
+    openUrl: () => `http://127.0.0.1:${port}/?code=${codes.mint()}`,
     close: () =>
       new Promise<void>((resolve) => {
         if (closed) return resolve();
@@ -183,7 +189,8 @@ export function serveFromArgs(argv: string[], io: Io): number {
   }).then(
     (running) => {
       io.out(`Skeinwise is running on this computer only.\nOpen: ${running.url}\nRecord: ${home}\nPress Ctrl+C to stop.\n`);
-      if (values.open) openBrowser(running.url);
+      // The opener's command line is in the process list for anyone to read, so it gets a one-time code, not the token.
+      if (values.open) openBrowser(running.openUrl());
       const stop = () => {
         void running.close().then(() => process.exit(0));
       };

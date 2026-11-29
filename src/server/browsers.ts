@@ -2,9 +2,9 @@
 // printed, for 30 days. It holds a random key in an HttpOnly cookie; the record folder keeps only the key's SHA-256, in
 // browsers.json (owner-only), apart from the run token, so a restart, with or without --keep-token, forgets nothing.
 //
-// The cookie is an extra way in, so app.ts holds it to more than the token header: a browser sends a cookie with any
-// request to the address, whichever page asked, so a request on the cookie must show it came from this page. See
-// docs/security.md for what remembering trades.
+// The cookie is an extra way in, so app.ts holds it to more than the token header: a request on the cookie must show it
+// came from this page, and it reaches only the routes app.ts lists in COOKIE_ROUTES, which read and use the record but
+// never change who can reach it. See docs/security.md for what remembering trades.
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -41,7 +41,15 @@ export interface Browser {
  * not the port, names it, since serve moves to the next port when 7319 is taken.
  */
 export function cookieName(home: string): string {
-  return `skeinwise_browser_${createHash('sha256').update(resolve(home)).digest('hex').slice(0, 12)}`;
+  return `skeinwise_browser_${recordId(home)}`;
+}
+
+/**
+ * A short public name for a record folder: the first 12 hex of its path's SHA-256. It names the cookie, and GET
+ * /api/identity answers with it, so `skeinwise open` can tell its own record's server from anything else on the port.
+ */
+export function recordId(home: string): string {
+  return createHash('sha256').update(resolve(home)).digest('hex').slice(0, 12);
 }
 
 /** The Set-Cookie header that hands the browser its key. */
