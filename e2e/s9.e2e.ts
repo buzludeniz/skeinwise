@@ -52,6 +52,13 @@ function watchErrors(page: Page): string[] {
   return errors;
 }
 
+// The page polls its status. A poll still in a rewrite above when the test ends meets a page that is closing, and
+// reading its response fails with "Response has been disposed", failing a test that had passed. The routes go before
+// the page closes, and a rewrite left running then is dropped.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('the status leads More, and the drawer opens and closes with focus back on the More tab', async ({ page }) => {
   const errors = watchErrors(page);
   // The drawer slides in; without motion its box is measured where it stops.
