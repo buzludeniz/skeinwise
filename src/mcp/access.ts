@@ -81,8 +81,9 @@ export function readAccess(home: string): Access {
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(file, 'utf8'));
-  } catch (err) {
-    throw new Error(`${file} isn't valid JSON (${(err as Error).message}). Fix or delete it; deleting it locks out every agent until you allow them again.`);
+  } catch {
+    // Not the parser's own message, which quotes the file's text.
+    throw new Error(`${file} isn't valid JSON. Fix or delete it; deleting it locks out every agent until you allow them again.`);
   }
   const r = (raw ?? {}) as { locked?: unknown; agents?: Record<string, unknown>; allowed?: Record<string, unknown> };
   const agents: Record<string, Grant> = {};
@@ -111,16 +112,30 @@ export interface Allowed {
   replaced: boolean;
 }
 
+/**
+ * A new token for an agent, not yet saved: agents.json is as it was, and the agent's token still works, until
+ * saveGrant. `skeinwise connect` writes the agent's config with it first, so a config it can't write costs nothing.
+ */
+export function newGrant(home: string, name: string, scope: Scope = 'read'): Allowed {
+  const n = checkAgentName(name);
+  const known = find(readAccess(home).agents, n);
+  return { name: known ?? n, scope, token: newToken(), replaced: known !== undefined };
+}
+
+/** Saves a grant newGrant made: its token's hash replaces any token the agent had. */
+export function saveGrant(home: string, allowed: Allowed, now: string): void {
+  const access = readAccess(home);
+  const known = find(access.agents, allowed.name);
+  if (known) delete access.agents[known];
+  access.agents[known ?? allowed.name] = { scope: allowed.scope, since: now, tokenHash: hashToken(allowed.token) };
+  writeAccess(home, access);
+}
+
 /** Allows an agent with a new token, replacing any token it had. The scope is read unless `write` is given. */
 export function allowAgent(home: string, name: string, now: string, scope: Scope = 'read'): Allowed {
-  const n = checkAgentName(name);
-  const access = readAccess(home);
-  const known = find(access.agents, n);
-  const token = newToken();
-  if (known) delete access.agents[known];
-  access.agents[known ?? n] = { scope, since: now, tokenHash: hashToken(token) };
-  writeAccess(home, access);
-  return { name: known ?? n, scope, token, replaced: known !== undefined };
+  const allowed = newGrant(home, name, scope);
+  saveGrant(home, allowed, now);
+  return allowed;
 }
 
 /** Takes an agent's allowance and token back. */

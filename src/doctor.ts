@@ -222,12 +222,12 @@ async function checkModel(home: string, env: NodeJS.ProcessEnv, deps: DoctorDeps
 }
 
 /** The skeinwise server entry in an agent's config: its command and environment, or why the file can't be read. */
-interface Entry {
+export interface Entry {
   command: string | null;
   env: Record<string, string>;
 }
 
-function readEntry(client: AgentClient, file: string): Entry | null | { unreadable: string } {
+export function readEntry(client: AgentClient, file: string): Entry | null | { unreadable: string } {
   const text = readFileSync(file, 'utf8');
   if (client.key === 'codex') {
     const lines = text.split('\n');
@@ -255,8 +255,9 @@ function readEntry(client: AgentClient, file: string): Entry | null | { unreadab
   let data: unknown;
   try {
     data = JSON.parse(text);
-  } catch (err) {
-    return { unreadable: `isn't valid JSON (${message(err)})` };
+  } catch {
+    // Not the parser's own message: it quotes the file, which may hold tokens.
+    return { unreadable: "isn't valid JSON" };
   }
   const entry = (data as { mcpServers?: Record<string, unknown> } | null)?.mcpServers?.[SERVER_NAME] as { command?: unknown; env?: unknown } | undefined;
   if (!entry || typeof entry !== 'object') return null;

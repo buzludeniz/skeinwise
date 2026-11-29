@@ -39,6 +39,7 @@ const ALLOWED: { file: string; text: string; why: string }[] = [
   { file: 'src/server/app.ts', text: 'type TableProp, tides,', why: 'its import' },
   { file: 'src/server/app.ts', text: '/^\\/api\\/tides$/', why: "the route the Workbench's activity lines read" },
   { file: 'src/server/app.ts', text: 'return tides(', why: 'the call in that route' },
+  { file: 'src/server/app.ts', text: "'GET /api/tides'", why: 'that route, in the list a remembered browser may use' },
 ];
 
 function files(path: string): string[] {

@@ -43,6 +43,7 @@ skein:
 | v1.0.0 | The app: first run, the 3D brain, the reader, hubs, the timeline, themes, the command bar and settings. Agent memory over MCP, with a token for each agent. `setup`, `connect` and `doctor`. Export. Word (.docx) imports. On npm, to run with `npx` |
 | v1.1.2 | The MCP tools that move the open app (agents in the window), and the UI revamp: questions answered with charts, provenance you can see, project cards, the folder map, a hub's versions, the AI's status and a three-tier rail |
 | v1.1.3 | Three time layouts for the brain: Stream, Week clock and Calendar, each with How to read this, and open to agents through `set_layout` |
+| v1.2.0 | Connect agents from Settings, a name for each Claude Code account, Remember this browser so the bare address opens the record, and `skeinwise open` |
 | Later | Work tools: read-only Gmail, Google Calendar, Todoist and Slack connectors, and the rest of [Coming later](#coming-later) |
 
 ## Coming later
@@ -84,7 +85,8 @@ npx skeinwise serve --open
 ```
 
 `serve` opens the app in your browser, on this computer only. To keep the `skeinwise` command, install it once with
-`npm install --global skeinwise`; the rest of this page uses it.
+`npm install --global skeinwise`; the rest of this page uses it. `skeinwise open` opens the running app again, without
+looking for its address.
 
 ```bash
 skeinwise search "what did I decide about sqlite"

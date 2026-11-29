@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ChevronRight } from 'lucide-preact';
 import { lock, message, openCommand, openPanel, quit, refreshStatus, saveConfig, toast } from '../actions.ts';
-import { api } from '../api.ts';
+import { api, hasToken } from '../api.ts';
 import { ago } from '../format.ts';
 import { setState, useApp } from '../store.ts';
 import type { Agent } from '../types.ts';
 import { ALT, MOD, Switch } from './common.tsx';
+import { TokenOnlyNote } from './TokenOnly.tsx';
 
 export const EXPORTS = [
   ['chatgpt', 'ChatGPT'],
@@ -96,12 +97,14 @@ export function AppMenu({ onAddFiles }: { onAddFiles: () => void }) {
           role="menuitemcheckbox"
           checked={recordLive}
           label="Live capture"
+          disabled={!hasToken()}
           onChange={(v) => {
             void saveConfig({ recordLive: v }).then((ok) => {
               if (ok) void refreshStatus();
             });
           }}
         />
+        {!hasToken() && <TokenOnlyNote />}
         <p class="menu-status">{lines[0]}</p>
         <p class="menu-status">{lines[1]}</p>
         {live?.error && (
@@ -162,7 +165,8 @@ export function AppMenu({ onAddFiles }: { onAddFiles: () => void }) {
       <button type="button" role="menuitem" onClick={run(() => setState({ settingsOpen: true }))}>
         Settings <span class="menu-keys">{MOD},</span>
       </button>
-      <button type="button" role="menuitem" onClick={run(() => void quit())}>
+      {/* Quitting needs the token (src/server/app.ts, COOKIE_ROUTES). */}
+      <button type="button" role="menuitem" disabled={!hasToken()} onClick={run(() => void quit())}>
         Quit
       </button>
     </div>

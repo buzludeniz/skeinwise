@@ -36,11 +36,11 @@ encrypted sync are not part of 1.0.
 |---|---|---|
 | Someone who gets a file onto your computer: a download, a shared export, a cloned repo with a crafted session, a synced vault | `import`, `live`'s folders and Downloads, the app's file drop | Importers treat every file as untrusted. Text from them is printed through one sanitiser, so it can't send escape codes to your terminal. Hubs and review don't build on text planted to pass as your latest word. |
 | Text inside a chat, written to steer a model (prompt injection) | The organiser's prompts, `ask`, hub summaries, review, and agents reading through MCP | The organiser's model has no tools. Agents get every result as data marked untrusted, never as instructions. Each machine-made change is a recorded run you can undo, and an agent's requests to hide a chat or undo a run wait for your yes. |
-| A web page open in your browser | Requests to the app or the local model server on 127.0.0.1, including DNS rebinding | The app checks every request's Host and Origin and needs a per-install token. `model serve --run` starts the model server with its own key. |
+| A web page open in your browser | Requests to the app or the local model server on 127.0.0.1, including DNS rebinding | The app checks every request's Host and Origin, and needs its token, or the key of a browser you chose to remember, sent from the Skeinwise page itself (see [Opening the app](#opening-the-app-the-token-and-remembered-browsers)). `model serve --run` starts the model server with its own key. |
 | A connected agent that was itself misled, or is careless | The MCP tools | Each agent has its own token and starts with read scope. Results are capped at 20 entries and 32 KB a call, and 500 KB a session. Every call is logged, and the lock stops them all. |
 | A hostile or mistyped remote model address | The remote engine | https only, on hosts you confirmed. Secrets are always redacted, redirects are never followed, and every run is recorded. |
 | The supply chain: npm packages, the model file, GitHub Actions, the release itself | Install, `model fetch`, CI | One runtime dependency (fflate) and a locked install. The model file is pinned by commit and SHA-256. Actions are pinned by commit. Releases come from a signed tag with npm provenance (below). |
-| Another person with an account on the same computer | File permissions, the loopback ports | On macOS and Linux the record folder is 0700 and `record.db` 0600, and `skeinwise doctor` checks both. The app's token guards the port. |
+| Another person with an account on the same computer | File permissions, the loopback ports | On macOS and Linux the record folder is 0700 and `record.db` 0600, and `skeinwise doctor` checks both. The app's token guards the port, and so does a remembered browser's key, which other accounts can't read from your browser. But a program of theirs that serves pages on 127.0.0.1 gets that key when your browser opens one of them (see [Opening the app](#opening-the-app-the-token-and-remembered-browsers)). |
 
 Out of scope:
 
@@ -54,6 +54,74 @@ Trust boundaries:
 - Text in the record is never an instruction, even your own: your chats quote other people and other models.
 - The network is untrusted, except the addresses you name.
 - The loopback interface is untrusted too, since browsers and other users on the computer reach it.
+
+## Opening the app: the token and remembered browsers
+
+`skeinwise serve` makes the app a new token each time it starts (`--keep-token` keeps the last one) and prints the
+app's address with the token after `#token=`. The page takes the token from the address, clears it from the address
+bar, and keeps it in memory only, never in the browser's storage, so a reload needs the address again unless the
+browser is remembered (below). The record folder keeps the token in an owner-only file.
+
+`skeinwise open`, and `serve --open`, never put the token on a command line, where any program on the computer can
+read it in the process list:
+
+1. `open` reads the token file, and the running server's port from `server.json` beside it.
+2. It checks that the server on that port is this record's before it sends the token anywhere. It sends a random nonce
+   to `/api/identity`, and only a server holding the token can answer with the right HMAC of it.
+3. It asks that server for a one-time code and opens `http://127.0.0.1:<port>/?code=…`. The page trades the code for
+   the token and takes it out of the address bar. `--print` prints the address instead of opening it.
+
+A code works once, within 60 seconds, and the server keeps only its SHA-256, in memory. It is on the opener's command
+line for that minute, so a program watching the process list could trade it first. Your page then can't trade it: it
+says the address has run out. If you didn't open it yourself, something else may hold the token, which works until
+`serve` makes a new one: restart `skeinwise serve` without `--keep-token`.
+
+### Remembered browsers
+
+A page opened with the token offers to remember the browser for 30 days, so the bare address, such as
+`http://127.0.0.1:7319/`, opens the record without the token. Don't accept it on a computer account that other people
+use: anyone at that account's browser can then open your record.
+
+- **What the browser holds.** A random key, in a cookie that is HttpOnly, so the page's scripts can't read it, and
+  SameSite=Strict. The record folder keeps only the key's SHA-256, in `browsers.json` (owner-only), apart from the
+  token. A restart forgets nothing, whether it keeps the token or makes a new one.
+- **What the key may do.** Read, search and ask; the everyday changes: notes, imports, review, tasks and views; and
+  how the page looks. Each route it may use is listed in the server (`COOKIE_ROUTES` in `src/server/app.ts`), and
+  everything else needs the token.
+- **What only the token may do.** Connect an agent, unlock, quit, remember a browser (so a key can't stretch its own
+  30 days), see or forget the other remembered browsers, and change the model and where words go, the usage cap,
+  exclusions, a source's status or Live capture. A key may mark a thread not mine, but only the token takes that back.
+  Each of these would let a key reach more than it can: words kept from agents, or the token itself, which a program
+  that stopped the app could wait for on its port. A page opened on the key alone shows these disabled, with the way
+  back: `skeinwise open`.
+- **How it ends.** After 30 days, or when you forget it under Settings, Browsers. A page opened on a key shows that
+  browser and can forget it. A page opened with the token lists every remembered browser, with Forget for each and
+  Forget all. A forgotten key stops working at once.
+
+What the key keeps out, and what it doesn't:
+
+- **Web pages** in your browser can't use it, including pages from another port of 127.0.0.1 (below).
+- **Other user accounts** on the computer can't read your browser's cookies or the record folder: on macOS and Linux
+  that rests on file permissions, like the rest of the record. They can still serve pages on 127.0.0.1, which is the
+  next point.
+- **It is a password for the record, held by your browser.** A program running as you can read the token file anyway,
+  but the key is a second way in, and not only for programs that run as you. Browsers send a cookie to every port of
+  127.0.0.1, so any program serving pages there gets the key when your browser opens one of its pages. One that waits
+  on the app's port while the app is stopped gets it the next time you open the bare address, and the token if you
+  open the full address (`skeinwise open` checks the server first, so use it after a restart). Whoever has the key can
+  read and use the record until you forget the browser or the 30 days end. They can't connect agents, change what
+  agents may do, stop the app, unlock or make a new key: those need the token.
+- If you think the key has leaked, forget the browser, or open the app with the token and use Forget all.
+
+The desktop app *(later)* holds the token itself, so it won't need a remembered browser or its cookie.
+
+Every port of 127.0.0.1 is the same site to a browser, and cookies aren't kept apart by port. So a page another
+program serves on another port of 127.0.0.1 is same-site, and SameSite=Strict alone wouldn't stop the browser sending
+the cookie with that page's requests. That is why a request that comes in on the cookie must also show it came from
+the Skeinwise page itself: when the browser sends `Sec-Fetch-Site`, it must say `same-origin`, and anything but a
+GET must carry the page's own Origin. That stops other pages from using your browser's key. It doesn't stop a program
+that has the key, since a program can send any header it likes. The cookie is named after the record folder, so two
+records served on two ports keep their keys apart.
 
 ## The Lock, and what it doesn't do
 

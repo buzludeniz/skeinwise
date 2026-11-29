@@ -1,9 +1,16 @@
-// Calls to the local server. The token arrives once in the address's #fragment, is kept in this page's memory only, and
-// goes with every call in a header. Nothing stores it, so a script or extension that reads storage finds no token, and
-// a reload asks for the address `skeinwise serve` printed, which carries a new token each start anyway (L9).
+// Calls to the local server. The run token reaches the page once, and is kept in this page's memory only and sent with
+// every call in a header. `skeinwise open` opens the address with a one-time code (`?code=…`), which the page trades for
+// the token at POST /api/code, so the token is never on a command line; the address `skeinwise serve` prints carries
+// the token itself in its #fragment. Either is cleared from the address bar at once. Nothing stores the token, so a
+// script or extension that reads storage finds none, and a reload needs a new address, as each start makes a new token.
+//
+// A browser the person chose to remember also holds a key of its own in an HttpOnly cookie, which the page can't read
+// and the browser sends by itself (src/server/browsers.ts): there a reload, or the bare address, opens the record
+// without the token, and the server lets that key do less than the token (src/server/app.ts, COOKIE_ROUTES).
 
 /** Where builds before L9 kept the token; boot removes it, so no old token stays in the browser. */
 const OLD_KEY = 'skeinwise.token';
+const TOKEN = /^[0-9a-f]{64}$/;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -14,10 +21,14 @@ export class ApiError extends Error {
 }
 
 let token: string | null = null;
+let codeRefusal: string | null = null;
 const listeners = { locked: new Set<() => void>(), unauthorised: new Set<() => void>() };
 
-/** Takes the token from #token=… and clears it from the address bar, so it stays out of history and bookmarks. */
-export function initToken(): string | null {
+/**
+ * Takes the run token from the address and clears it there, so it stays out of history and bookmarks: from #token=…, or
+ * by trading a one-time ?code=… for it. A code that has run out leaves the page without the token; codeRefused() says why.
+ */
+export async function initToken(): Promise<string | null> {
   try {
     localStorage.removeItem(OLD_KEY);
   } catch {
@@ -27,8 +38,33 @@ export function initToken(): string | null {
   if (m) {
     token = m[1]!;
     history.replaceState(null, '', location.pathname + location.search);
+    return token;
+  }
+  const params = new URLSearchParams(location.search);
+  const code = params.get('code');
+  if (code === null) return token;
+  params.delete('code');
+  const rest = params.toString();
+  history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : '') + location.hash);
+  try {
+    const res = await fetch('/api/code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+    const data = (await res.json().catch(() => null)) as { token?: unknown; error?: unknown } | null;
+    if (res.ok && typeof data?.token === 'string' && TOKEN.test(data.token)) token = data.token;
+    else codeRefusal = typeof data?.error === 'string' ? data.error : `The server answered ${res.status}`;
+  } catch (error) {
+    codeRefusal = error instanceof Error ? error.message : String(error);
   }
   return token;
+}
+
+/** Why the one-time address didn't give the token, when it didn't. */
+export function codeRefused(): string | null {
+  return codeRefusal;
+}
+
+/** Whether this page opened with the run token. Remembering a browser needs it, so a remembered one can't extend itself. */
+export function hasToken(): boolean {
+  return token !== null;
 }
 
 export function onLocked(fn: () => void): void {

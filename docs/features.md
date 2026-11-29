@@ -223,7 +223,9 @@ still holds, or skip. A skipped note comes back after the next review run.
   resets.
 - **The record folder** is created with owner-only permissions.
 - Connectors *(later)* only read, and their tokens live in the macOS Keychain, never in a file.
-- **The app's server** listens on 127.0.0.1 only and needs a per-install token.
+- **The app's server** listens on 127.0.0.1 only and needs its token, or the key of a browser you chose to remember
+  for 30 days, which can do less than the token
+  ([what it trades](security.md#opening-the-app-the-token-and-remembered-browsers)).
 
 ## Agent memory (MCP)
 
@@ -283,6 +285,7 @@ Details: [stand-in.md](stand-in.md).
 | `skeinwise live pending [--all]`, `accept <n>`, `reject <n>` | Imports waiting for your yes (Downloads, another account's export); takes one in or leaves it out for good |
 | `skeinwise model check`, `fetch`, `serve` | Tests, downloads (after asking) or starts the local model |
 | `skeinwise serve` | Starts the app |
+| `skeinwise open` | Opens the running app in your browser with a one-time address, good once within a minute, so the token never goes on a command line (`--print` prints it) |
 | `skeinwise setup [--yes]` | Finds your AI histories and notes, brings them in, and names the agents to connect |
 | `skeinwise connect <agent> [--write] [--yes]` | Gives claude-code, codex, cursor or claude-desktop your record as memory; read only unless `--write` |
 | `skeinwise doctor` | Checks Node, the record, live capture, the model server and agent configs, with one fix per problem |

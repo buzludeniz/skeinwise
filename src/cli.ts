@@ -17,6 +17,7 @@ import { MCP_COMMANDS, MCP_FLAGS, MCP_HELP } from './mcp/commands.ts';
 import { MODEL_HELP } from './model-commands.ts';
 import { PA_COMMANDS, PA_FLAGS, PA_HELP } from './pa/commands.ts';
 import { safeIo, safeJson } from './safe-text.ts';
+import { openFromArgs } from './server/open.ts';
 import { serveFromArgs } from './server/serve.ts';
 import { SETUP_COMMANDS, SETUP_FLAGS, SETUP_HELP } from './setup.ts';
 import { STORE_COMMANDS, STORE_FLAGS, STORE_HELP, STORE_SEARCH_HELP } from './store/commands.ts';
@@ -80,6 +81,8 @@ ${LIVE_HELP}
       --open                Open the browser too
       --keep-token          Keep the last run's token, so an open page or bookmark still works
                             (by default each start makes a new one)
+  open                      Open the running app in your browser, with an address that works once
+      --print               Print that address instead (it works for a minute)
 
 Organising (every run can be undone):
   run <task|all>            Run one task, or all in order: tag, file, link, hub, layer, review
@@ -191,6 +194,7 @@ function importLine(store: Store, batch: ImportBatch, r: IngestResult): string {
 async function run(argv: string[], io: Io): Promise<number> {
   const [command = 'help', ...rest] = argv;
   if (command === 'serve') return serveFromArgs(rest, io);
+  if (command === 'open') return openFromArgs(rest, io);
   const { values, positionals } = parseArgs({
     args: rest,
     allowPositionals: true,

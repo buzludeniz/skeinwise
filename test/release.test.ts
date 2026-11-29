@@ -18,6 +18,7 @@ const CLEAN: PackFile[] = [
   file(BIN, 600, 0o755),
   file('dist/src/cli.js', 20_000),
   file('dist/web/index.html'),
+  file('dist/web/third-party-licenses.txt', 4000),
   file('dist/web/assets/index-abc.js', 725_000),
 ];
 
@@ -26,10 +27,13 @@ describe('the package check', () => {
     expect(packProblems(CLEAN, BIN, 'linux')).toEqual([]);
   });
 
-  it('needs the bin, the web app, the README, the licence, the changelog and the security policy', () => {
+  it("needs the bin, the web app and its packages' licences, the README, the licence, the changelog and the security policy", () => {
     const without = (path: string) => CLEAN.filter((f) => f.path !== path);
     expect(packProblems(without(BIN), BIN, 'linux')).toEqual([`${BIN} is missing`]);
     expect(packProblems(without('dist/web/index.html'), BIN, 'linux')).toEqual(['dist/web/index.html is missing']);
+    expect(packProblems(without('dist/web/third-party-licenses.txt'), BIN, 'linux')).toEqual([
+      'dist/web/third-party-licenses.txt is missing',
+    ]);
     expect(packProblems(without('LICENSE'), BIN, 'linux')).toEqual(['LICENSE is missing']);
     expect(packProblems(without('CHANGELOG.md'), BIN, 'linux')).toEqual(['CHANGELOG.md is missing']);
     expect(packProblems(without('SECURITY.md'), BIN, 'linux')).toEqual(['SECURITY.md is missing']);

@@ -2,11 +2,14 @@
 // already started with `skeinwise serve` on the default port.
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { thirdPartyLicenses } from '../release/third-party.ts';
 
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   base: '/',
   oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
+  // The licences of the packages the page bundles, in dist/web/third-party-licenses.txt: the minified page keeps none.
+  plugins: [thirdPartyLicenses()],
   build: {
     outDir: fileURLToPath(new URL('../dist/web', import.meta.url)),
     emptyOutDir: true,

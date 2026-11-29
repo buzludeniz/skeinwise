@@ -246,10 +246,11 @@ Groups, top to bottom:
 
 | Group | Holds |
 |---|---|
-| AI agents | The agents found on this computer, requests from agents waiting for your answer, how to connect one (`skeinwise connect <agent>`), **Copy a sample question** |
+| AI agents | The agents found on this computer, requests from agents waiting for your answer, **Connect** or **Reconnect** for each agent and each Claude Code account, with **Read** or **Read and write** and whether the token in its config still works, the same from a terminal (`skeinwise connect <agent>`), **Copy a sample question** |
 | AI model | **Local model** (the default: its address, the model file, a **Test** button), **Outside model** (address, model, the env var holding the key), or **No AI** |
 | Usage cap | A monthly token cap for an outside model. At the cap, runs wait for the next month |
 | Backup | A zip of the record, on demand (**Back up now**) |
+| Browsers | On a page opened with the token: the browsers remembered for 30 days, with **Forget** for each and **Forget all**, and **Remember this browser for 30 days**. On a page opened on a remembered browser's key: this browser, with **Forget**, and the rest disabled ([what it trades](security.md#opening-the-app-the-token-and-remembered-browsers)) |
 | Exclusions | Rules by source, folder or pattern; redaction before any outside model |
 | Appearance | Theme and palette |
 

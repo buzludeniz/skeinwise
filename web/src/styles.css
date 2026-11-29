@@ -2215,6 +2215,26 @@ input.editor-title {
   margin: 4px 0 10px;
 }
 
+/* What only the run token may change, on a page that came in on a remembered browser's key (ui/TokenOnly.tsx). */
+.token-only {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.token-only > :not(.token-only-note) {
+  opacity: 0.6;
+}
+
+.token-only-note {
+  font-size: var(--text-small);
+  color: var(--ink-soft);
+  padding: 7px 10px;
+  border-left: 2px solid var(--accent);
+  margin: 4px 0 10px;
+}
+
 .agent-list {
   margin-bottom: 10px;
 }
@@ -2248,6 +2268,77 @@ input.editor-title {
 }
 
 .agent-list .check .soft {
+  margin-left: auto;
+}
+
+/* Settings, AI agents: the Connect rows. */
+
+.connect-agents {
+  margin: 4px 0 12px;
+}
+
+.connect-agents > h4 {
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+
+.connect-agents li {
+  padding: 10px 0;
+  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+
+.connect-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.connect-head > :last-child {
+  margin-left: auto;
+}
+
+.connect-where,
+.connect-done,
+.connect-agents li > .error-text {
+  overflow-wrap: anywhere;
+}
+
+.connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.connect-confirm,
+.connect-done {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--accent);
+}
+
+.connect-done {
+  border-left-color: var(--ok);
+}
+
+/* Settings, Browsers. */
+
+.browser-list {
+  margin-bottom: 10px;
+}
+
+.browser-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+
+.browser-list li .btn {
   margin-left: auto;
 }
 

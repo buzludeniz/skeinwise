@@ -1,6 +1,5 @@
 // `skeinwise serve`: runs the app on this computer at 127.0.0.1 and prints the address with its token.
 
-import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -10,9 +9,12 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { homeDir, openHome } from '../home.ts';
 import type { Store } from '../store/store.ts';
+import type { PanelDeps } from './agent-connect.ts';
 import { createHandler } from './app.ts';
 import { readConfig } from './config.ts';
 import { AppLive } from './live.ts';
+import { openBrowser, removeServerFile, writeServerFile } from './open.ts';
+import { OpenCodes } from './open-codes.ts';
 import { loadToken, newToken } from './token.ts';
 import { cleanUploads } from './uploads.ts';
 
@@ -48,6 +50,8 @@ export interface Running {
   token: string;
   /** The address to open, with the token in the fragment (fragments never reach the server's logs). */
   url: string;
+  /** An address with a one-time code instead of the token, for opening a browser by command (./open-codes.ts). */
+  openUrl: () => string;
   close: () => Promise<void>;
 }
 
@@ -64,6 +68,10 @@ export interface StartOptions {
   keepToken?: boolean;
   /** The upload cap in bytes (tests set a small one); 1 GB otherwise. */
   uploadLimit?: number;
+  /** The environment the Connect buttons and the model engines read (HOME, PATH, keys); this process's by default. */
+  env?: NodeJS.ProcessEnv;
+  /** How the Connect buttons start Skeinwise and find claude (tests set them). */
+  connectDeps?: PanelDeps;
 }
 
 function listen(server: Server, port: number): Promise<number> {
@@ -88,6 +96,7 @@ export async function startServer(options: StartOptions): Promise<Running> {
   cleanUploads(options.home);
   const scanRoot = options.scanRoot ?? homedir();
   const live = new AppLive(store, options.home, { userHome: scanRoot });
+  const codes = new OpenCodes();
   let port = 0;
   let running: Running | undefined;
   const server = createServer(
@@ -100,6 +109,9 @@ export async function startServer(options: StartOptions): Promise<Running> {
       scanRoot,
       live,
       uploadLimit: options.uploadLimit,
+      env: options.env,
+      connectDeps: options.connectDeps,
+      codes,
       port: () => port,
       onQuit: () => {
         void running?.close().then(() => options.onQuit?.());
@@ -130,6 +142,8 @@ export async function startServer(options: StartOptions): Promise<Running> {
     recordLive = false;
   }
   live.set(recordLive);
+  // For `skeinwise open`, which finds the server and its token through the record folder.
+  writeServerFile(options.home, port);
   let closed = false;
   running = {
     server,
@@ -137,10 +151,12 @@ export async function startServer(options: StartOptions): Promise<Running> {
     port,
     token,
     url: `http://127.0.0.1:${port}/#token=${token}`,
+    openUrl: () => `http://127.0.0.1:${port}/?code=${codes.mint()}`,
     close: () =>
       new Promise<void>((resolve) => {
         if (closed) return resolve();
         closed = true;
+        removeServerFile(options.home, port);
         live.stop();
         server.close(() => {
           store.db.close();
@@ -150,14 +166,6 @@ export async function startServer(options: StartOptions): Promise<Running> {
       }),
   };
   return running;
-}
-
-function openBrowser(url: string): void {
-  const [cmd, args] =
-    process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
-  const child = spawn(cmd, args, { stdio: 'ignore', detached: true });
-  child.on('error', () => undefined);
-  child.unref();
 }
 
 /** Runs `skeinwise serve [--port <n>] [--open] [--keep-token]`. Returns at once; the server keeps the process alive. */
@@ -181,7 +189,8 @@ export function serveFromArgs(argv: string[], io: Io): number {
   }).then(
     (running) => {
       io.out(`Skeinwise is running on this computer only.\nOpen: ${running.url}\nRecord: ${home}\nPress Ctrl+C to stop.\n`);
-      if (values.open) openBrowser(running.url);
+      // The opener's command line is in the process list for anyone to read, so it gets a one-time code, not the token.
+      if (values.open) openBrowser(running.openUrl());
       const stop = () => {
         void running.close().then(() => process.exit(0));
       };

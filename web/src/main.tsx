@@ -1,9 +1,11 @@
-// The page's start: the token from the address, the clip and seed-view switches, then the app.
+// The page's start: the token from the address (or a one-time code traded for it), the clip and seed-view switches, then
+// the app.
 
 import { render } from 'preact';
 import { boot, openCommand, openEditor, openEntry, openNav, openPanel, light, message, toast } from './actions.ts';
 import { api, initToken, qs } from './api.ts';
 import { App } from './App.tsx';
+import { offerToRemember } from './ui/Browsers.tsx';
 import { growOnNextLoad } from './brain/useBrain.ts';
 import { linkDegree } from './groups.ts';
 import { getState, setState, type View } from './store.ts';
@@ -23,10 +25,21 @@ const narrow = window.matchMedia('(max-width: 699px)');
 setState({ clip, compact: narrow.matches });
 narrow.addEventListener('change', () => setState({ compact: narrow.matches }));
 
-initToken();
-render(<App />, document.getElementById('app')!);
+// The page waits for the token (a one-time code is traded for it first), so what only the token may change shows enabled.
+// Seed views and clips are pictures of the app, so they get no offer to remember the browser.
+void initToken()
+  .then(() => {
+    render(<App />, document.getElementById('app')!);
+    return boot();
+  })
+  .then(applySeed)
+  .then(() => (seed || clip ? undefined : offerAfterBoot()));
 
-void boot().then(applySeed);
+/** Offers to remember this browser once the record is open, when the page came in with the token. */
+async function offerAfterBoot(): Promise<void> {
+  const s = getState();
+  if (s.ready && !s.fatal && !s.locked) await offerToRemember();
+}
 
 /** The note with the most links, for seed views that need an entry to show. */
 function showcaseNote(): { id: number; title: string } | null {
