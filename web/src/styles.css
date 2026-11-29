@@ -2251,6 +2251,58 @@ input.editor-title {
   margin-left: auto;
 }
 
+/* Settings, AI agents: the Connect rows. */
+
+.connect-agents {
+  margin: 4px 0 12px;
+}
+
+.connect-agents > h4 {
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+
+.connect-agents li {
+  padding: 10px 0;
+  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+
+.connect-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.connect-head > :last-child {
+  margin-left: auto;
+}
+
+.connect-where,
+.connect-done,
+.connect-agents li > .error-text {
+  overflow-wrap: anywhere;
+}
+
+.connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.connect-confirm,
+.connect-done {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--accent);
+}
+
+.connect-done {
+  border-left-color: var(--ok);
+}
+
 /* Settings, Browsers. */
 
 .browser-list {

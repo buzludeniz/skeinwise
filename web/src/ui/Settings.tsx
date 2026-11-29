@@ -12,6 +12,7 @@ import { contrast, PALETTES, pointColors, THEMES } from '../themes.ts';
 import type { Agent, Config } from '../types.ts';
 import { AgentRequests } from './AgentRequests.tsx';
 import { RememberedBrowsers } from './Browsers.tsx';
+import { ConnectAgents } from './ConnectAgents.tsx';
 import { Button, Segmented, Switch, useFocusTrap } from './common.tsx';
 
 // Proof of date and daily backups aren't in 1.0, so they get no switch, as sync gets no group. A choice stored by an
@@ -102,9 +103,10 @@ function Agents({ config }: { config: Config }) {
           ))}
         </ul>
       )}
+      <ConnectAgents />
       <Note>
-        To give an agent your record as its memory, run <code>skeinwise connect claude-code</code> in a terminal, with
-        codex, cursor or claude-desktop in place of claude-code for the others.
+        The same from a terminal: <code>skeinwise connect claude-code</code>, with codex, cursor or claude-desktop in
+        place of claude-code for the others. Add <code>--write</code> to let it write too.
       </Note>
       <Button
         icon={Copy}

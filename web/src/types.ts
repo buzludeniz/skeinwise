@@ -24,6 +24,7 @@ export type { Config, LabView } from '../../src/server/config.ts';
 export type { Timeline, Table, Series, TableProp, EntryRow } from '../../src/server/buckets.ts';
 export type { Found, Preview, Agent } from '../../src/server/found.ts';
 export type { McpRequest as AgentRequest } from '../../src/mcp/requests.ts';
+export type { ConnectRow, PageConnected, TokenState } from '../../src/server/agent-connect.ts';
 export type { Browser } from '../../src/server/browsers.ts';
 export type { Entry, Version, Source, Thread } from '../../src/store/store.ts';
 import type { LiveState } from '../../src/server/live.ts';
