@@ -84,7 +84,8 @@ npx skeinwise serve --open
 ```
 
 `serve` opens the app in your browser, on this computer only. To keep the `skeinwise` command, install it once with
-`npm install --global skeinwise`; the rest of this page uses it.
+`npm install --global skeinwise`; the rest of this page uses it. `skeinwise open` opens the running app again, without
+looking for its address.
 
 ```bash
 skeinwise search "what did I decide about sqlite"

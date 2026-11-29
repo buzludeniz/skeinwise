@@ -33,7 +33,9 @@ Each Claude Code account gets its own name, so connecting one never stops anothe
 (`~/.claude.json`) is `claude-code`, and an account in another folder, picked with `CLAUDE_CONFIG_DIR`, is named after
 that folder: `CLAUDE_CONFIG_DIR=~/.claude-2 skeinwise connect claude-code` allows `claude-code-2`. The app's Settings,
 under AI agents, has a Connect button for each agent and each Claude Code account it finds; it does what
-`connect --yes` does and never shows the token.
+`connect --yes` does and never shows the token. Each row says whether the token in that agent's config still works,
+worked out by the server: connected, taken back or replaced (Reconnect), or not connected. An open Claude Code session
+keeps its old token until its Skeinwise server reconnects (`/mcp`, skeinwise, Reconnect) or the session restarts.
 
 `skeinwise setup` brings your AI histories and notes in and names the `connect` command for each agent it finds.
 `skeinwise doctor` checks the setup: Node, the record folder, the model server, and each agent config that starts
