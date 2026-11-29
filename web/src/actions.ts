@@ -30,8 +30,11 @@ export function message(error: unknown): string {
 
 export async function boot(): Promise<void> {
   onLocked(() => setState({ locked: true }));
+  // A 401 means this page has no token and this browser isn't remembered, or its 30 days are over.
   onUnauthorised(() =>
-    setState({ fatal: 'This page needs the address Skeinwise printed when it started. Run skeinwise serve and open that address.' }),
+    setState({
+      fatal: 'This browser needs the address skeinwise serve printed, with its token. Open that address, or run skeinwise open in a terminal and it opens it for you.',
+    }),
   );
   try {
     const [status, config] = await Promise.all([api.get<Status>('status'), api.get<Config>('settings')]);

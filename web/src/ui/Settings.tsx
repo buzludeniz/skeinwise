@@ -11,11 +11,12 @@ import { setState, useApp } from '../store.ts';
 import { contrast, PALETTES, pointColors, THEMES } from '../themes.ts';
 import type { Agent, Config } from '../types.ts';
 import { AgentRequests } from './AgentRequests.tsx';
+import { RememberedBrowsers } from './Browsers.tsx';
 import { Button, Segmented, Switch, useFocusTrap } from './common.tsx';
 
 // Proof of date and daily backups aren't in 1.0, so they get no switch, as sync gets no group. A choice stored by an
 // earlier build stays in the config untouched.
-const GROUPS = ['AI agents', 'AI model', 'Usage cap', 'Backup', 'Exclusions', 'Appearance'] as const;
+const GROUPS = ['AI agents', 'AI model', 'Usage cap', 'Backup', 'Browsers', 'Exclusions', 'Appearance'] as const;
 
 function slug(g: string): string {
   return `set-${g.toLowerCase().replace(/[^a-z]+/g, '-')}`;
@@ -396,6 +397,9 @@ function Sheet() {
                 </Button>
               </div>
               <Note>A backup is a zip of the record in the backups folder of your Skeinwise home.</Note>
+            </Group>
+            <Group title="Browsers">
+              <RememberedBrowsers />
             </Group>
             <Group title="Exclusions">
               <label class="field">

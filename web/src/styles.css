@@ -2251,6 +2251,25 @@ input.editor-title {
   margin-left: auto;
 }
 
+/* Settings, Browsers. */
+
+.browser-list {
+  margin-bottom: 10px;
+}
+
+.browser-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+
+.browser-list li .btn {
+  margin-left: auto;
+}
+
 .fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

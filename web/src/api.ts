@@ -1,6 +1,10 @@
 // Calls to the local server. The token arrives once in the address's #fragment, is kept in this page's memory only, and
 // goes with every call in a header. Nothing stores it, so a script or extension that reads storage finds no token, and
 // a reload asks for the address `skeinwise serve` printed, which carries a new token each start anyway (L9).
+//
+// A browser the person chose to remember also holds a key of its own in an HttpOnly cookie, which the page can't read
+// and the browser sends by itself (src/server/browsers.ts): there a reload, or the bare address, opens the record
+// without the token.
 
 /** Where builds before L9 kept the token; boot removes it, so no old token stays in the browser. */
 const OLD_KEY = 'skeinwise.token';
@@ -29,6 +33,11 @@ export function initToken(): string | null {
     history.replaceState(null, '', location.pathname + location.search);
   }
   return token;
+}
+
+/** Whether this page opened with the run token. Remembering a browser needs it, so a remembered one can't extend itself. */
+export function hasToken(): boolean {
+  return token !== null;
 }
 
 export function onLocked(fn: () => void): void {

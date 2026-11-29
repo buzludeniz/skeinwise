@@ -25,8 +25,10 @@ afterEach(() => vi.unstubAllGlobals());
 describe('the page token (L9)', () => {
   it('takes the token from the address, clears it there, and stores it nowhere', async () => {
     page(`#token=${TOKEN}`);
-    const { api, initToken } = await import('../../web/src/api.ts');
+    const { api, hasToken, initToken } = await import('../../web/src/api.ts');
+    expect(hasToken()).toBe(false);
     expect(initToken()).toBe(TOKEN);
+    expect(hasToken()).toBe(true);
     expect(replaced).toEqual(['/']);
     expect(stored.size).toBe(0);
     const sent: Record<string, string>[] = [];
@@ -40,8 +42,10 @@ describe('the page token (L9)', () => {
 
   it('has no token after a reload, and drops one an older build stored', async () => {
     page('');
-    const { initToken } = await import('../../web/src/api.ts');
+    const { hasToken, initToken } = await import('../../web/src/api.ts');
     expect(initToken()).toBeNull();
+    // A remembered browser's cookie may still open the record, but this page can't remember it again.
+    expect(hasToken()).toBe(false);
     expect(stored.has('skeinwise.token')).toBe(false);
     expect(replaced).toEqual([]);
   });
