@@ -301,21 +301,65 @@ describe('skeinwise connect', () => {
     await expect(connect(setupCtx(['cursor'], { yes: true }).ctx, DEPS)).rejects.toThrow(/isn't shaped like an MCP config/);
   });
 
-  it('prints the Cursor config but writes it only on a yes', async () => {
+  it('asks before it changes anything: a no keeps the token and agents.json as they were', async () => {
     const file = join(user, '.cursor', 'mcp.json');
+    // A connect that only printed its setup, so there is a token a no must leave working.
+    const first = setupCtx(['cursor'], { json: true });
+    expect(await connect(first.ctx, DEPS)).toBe(0);
+    const token = (first.output.json[0] as { token: string }).token;
+    const before = readFileSync(join(home, 'agents.json'));
+
     const no = setupCtx(['cursor'], {}, async () => 'n');
     expect(await connect(no.ctx, DEPS)).toBe(0);
     expect(no.output.asked[0]).toMatch(/^Write it to .*mcp\.json\? A copy of the file as it is now is kept beside it\. \(y\/N\) $/);
-    expect(no.output.out).toContain('"SKEINWISE_AGENT_TOKEN": "swa_');
+    expect(no.output.out).toContain('The token cursor has now stops working when it does.');
+    expect(no.output.out).toContain('Nothing was changed: cursor keeps the token it has.');
+    expect(no.output.out).not.toContain('swa_');
+    expect(readFileSync(join(home, 'agents.json'))).toEqual(before);
+    expect(agentOfToken(readAccess(home), token)).toBe('cursor');
     expect(existsSync(file)).toBe(false);
 
+    // Nobody to answer (no terminal): it prints the setup, and says first that the token it has stops working.
     const nobody = setupCtx(['cursor'], {}, async () => null);
     expect(await connect(nobody.ctx, DEPS)).toBe(0);
+    expect(nobody.output.out).toContain('"SKEINWISE_AGENT_TOKEN": "swa_');
+    const warned = nobody.output.out.indexOf('This makes cursor a new token: the one in its config now stops working');
+    expect(warned).toBeGreaterThan(-1);
+    expect(warned).toBeLessThan(nobody.output.out.indexOf('Allowed cursor'));
+    expect(agentOfToken(readAccess(home), token)).toBeUndefined();
     expect(existsSync(file)).toBe(false);
 
     const yes = setupCtx(['cursor'], {}, async () => 'yes');
     expect(await connect(yes.ctx, DEPS)).toBe(0);
     expect(JSON.parse(readFileSync(file, 'utf8')).mcpServers.skeinwise.command).toBe(process.execPath);
+    expect(yes.output.out).toContain(`Wrote ${file}.`);
+  });
+
+  // The fake claude is a shell script, and Windows never runs claude.
+  it.skipIf(process.platform === 'win32')('runs nothing for Claude Code on a no, and everything on a yes', async () => {
+    fakeClaude();
+    const no = setupCtx(['claude-code'], {}, async () => 'no');
+    expect(await connect(no.ctx, DEPS)).toBe(0);
+    expect(no.output.asked).toEqual(['Run it now? (y/N) ']);
+    expect(no.output.out).toContain('Skeinwise can connect claude-code for you: it makes a new token that lets it read your record and runs claude mcp add for Claude Code.');
+    expect(no.output.out).toContain('Nothing was changed.');
+    expect(existsSync(join(home, 'agents.json'))).toBe(false);
+    expect(existsSync(calls)).toBe(false);
+
+    const yes = setupCtx(['claude-code'], { write: true }, async () => 'y');
+    expect(await connect(yes.ctx, DEPS)).toBe(0);
+    expect(yes.output.out).toContain('Allowed claude-code to read and write your record.');
+    expect(yes.output.out).toContain('Added to Claude Code.');
+    expect(readFileSync(calls, 'utf8')).toMatch(/^mcp add --scope user skeinwise /m);
+  });
+
+  it('warns on stderr when --json replaces a token', async () => {
+    await connect(setupCtx(['cursor'], { json: true }).ctx, DEPS);
+    const again = setupCtx(['cursor'], { json: true });
+    expect(await connect(again.ctx, DEPS)).toBe(0);
+    expect(again.output.out).toBe('');
+    expect(again.output.err).toContain('This makes cursor a new token');
+    expect(again.output.json[0]).toMatchObject({ replaced: true });
   });
 
   it("writes Claude desktop's config where Claude desktop reads it", async () => {

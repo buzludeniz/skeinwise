@@ -18,7 +18,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { Io } from './cli.ts';
 import { UsageError } from './errors.ts';
-import { type Allowed, allowAgent, type Scope, TOKEN_ENV } from './mcp/access.ts';
+import { type Allowed, allowAgent, readAccess, type Scope, TOKEN_ENV } from './mcp/access.ts';
 import { onPath } from './model-commands.ts';
 import { safeLine } from './safe-text.ts';
 
@@ -361,27 +361,32 @@ export interface ConnectResult {
   backup: string | null;
 }
 
-/** A connect up to the moment before writing: the agent is allowed and its new token is in `setup`. */
-interface Prepared {
+/** A connect checked but not yet allowed: nothing has changed. */
+interface Checked {
   client: AgentClient;
-  options: ConnectOptions;
   launch: Launch;
   plan: Plan | null;
-  /** Why the config can't be written, when the caller let that pass (a question that won't be asked). */
+  /** Why the config can't be written, when the caller let that pass (it only prints the setup). */
   unwritable: string | null;
+  /** The name it allows the agent under. */
+  agent: string;
+  file: string;
+  platform: NodeJS.Platform;
+}
+
+/** A connect up to the moment before writing: the agent is allowed and its new token is in `setup`. */
+interface Prepared extends Checked {
   allowed: Allowed;
   serverEnv: Record<string, string>;
-  file: string;
   setup: string;
 }
 
-/** Checks, then allows the agent. With `mustWrite`, a config that can't be written stops it before the token changes. */
-function prepare(options: ConnectOptions, mustWrite: boolean): Prepared {
+/** Everything a connect checks before the token changes. With `mustWrite`, a config it can't write stops it here. */
+function check(options: ConnectOptions, mustWrite: boolean): Checked {
   const client = findClient(options.client);
   const deps = options.deps ?? defaultDeps();
   const platform = deps.platform ?? process.platform;
   const launch = launchCommand(options.env, deps);
-
   let plan: Plan | null = null;
   let unwritable: string | null = null;
   try {
@@ -390,22 +395,31 @@ function prepare(options: ConnectOptions, mustWrite: boolean): Prepared {
     if (mustWrite || !(err instanceof UsageError)) throw err;
     unwritable = err.message;
   }
+  return { client, launch, plan, unwritable, agent: agentName(client, options.env), file: client.configFile(options.env, platform), platform };
+}
 
+/** Allows the agent with a new token, replacing any it had, and builds the setup that carries it. */
+function allow(options: ConnectOptions, c: Checked): Prepared {
   mkdirSync(options.home, { recursive: true, mode: 0o700 });
-  const allowed = allowAgent(options.home, agentName(client, options.env), options.now, options.write ? 'write' : 'read');
-  const env = serverEnv(options.env, allowed.token, platform);
+  const allowed = allowAgent(options.home, c.agent, options.now, options.write ? 'write' : 'read');
+  const env = serverEnv(options.env, allowed.token, c.platform);
   const setup =
-    client.key === 'claude-code'
-      ? `claude ${claudeAddArgs(launch, env).map((w) => commandWord(w, platform)).join(' ')}`
-      : client.key === 'codex'
-        ? codexBlock(launch, env)
-        : `${JSON.stringify({ mcpServers: { [SERVER_NAME]: jsonEntry(launch, env) } }, null, 2)}\n`;
-  return { client, options, launch, plan, unwritable, allowed, serverEnv: env, file: client.configFile(options.env, platform), setup };
+    c.client.key === 'claude-code'
+      ? `claude ${claudeAddArgs(c.launch, env).map((w) => commandWord(w, c.platform)).join(' ')}`
+      : c.client.key === 'codex'
+        ? codexBlock(c.launch, env)
+        : `${JSON.stringify({ mcpServers: { [SERVER_NAME]: jsonEntry(c.launch, env) } }, null, 2)}\n`;
+  return { ...c, allowed, serverEnv: env, setup };
 }
 
 function connected(p: Prepared): Connected {
   const { name, scope, token, replaced } = p.allowed;
   return { agent: name, scope, token, replaced, config: p.file, setup: p.setup, written: false, backup: null };
+}
+
+/** Whether agents.json already allows this name (ignoring case, as allowAgent does): a connect replaces its token. */
+function allowedAlready(home: string, agent: string): boolean {
+  return Object.keys(readAccess(home).agents).some((k) => k.toLowerCase() === agent.toLowerCase());
 }
 
 /**
@@ -415,14 +429,18 @@ function connected(p: Prepared): Connected {
  * the answer never holds either.
  */
 export function connectAgent(options: ConnectOptions, shown?: (connected: Connected) => void): ConnectResult {
-  const p = prepare(options, true);
+  const p = allow(options, check(options, true));
   shown?.(connected(p));
   const saved = write(options.env, p.plan!, p.launch, p.serverEnv, options.now);
   const { name, scope, replaced } = p.allowed;
   return { client: p.client.key, label: p.client.label, agent: name, scope, replaced, config: p.file, written: true, backup: saved };
 }
 
-/** `skeinwise connect <agent> [--write] [--yes] [--json]`. */
+/**
+ * `skeinwise connect <agent> [--write] [--yes] [--json]`. Asked, it changes nothing until the answer is yes: a no keeps
+ * the agent's working token. Only when nobody can be asked (--json, no terminal, a config it can't write) does it make
+ * the token to print, and it says first when that replaces the one the agent has.
+ */
 export async function connect(ctx: SetupCtx, deps: ConnectDeps = defaultDeps()): Promise<number> {
   const { io } = ctx;
   const options: ConnectOptions = {
@@ -448,39 +466,59 @@ export async function connect(ctx: SetupCtx, deps: ConnectDeps = defaultDeps()):
     say(result.backup ? ` The file as it was is kept at ${result.backup}.\n` : '\n');
     say(`Start a new ${client.label} session${client.key === 'claude-desktop' ? ' (restart Claude)' : ''} and ask it something about your notes.\n`);
   };
-
-  const client = findClient(options.client);
-  let result: Connected;
-  if (ctx.values.yes) {
+  const footer = (agent: string) => say(`What ${agent} asks for and gets: skeinwise mcp log. Take its token back: skeinwise mcp deny ${agent}\n`);
+  /** The --yes path, which a yes to the question takes too. */
+  const runAll = (client: AgentClient): Connected => {
     let shown: Connected | undefined;
     const done = connectAgent(options, (c) => {
       shown = c;
       intro(c, client);
     });
-    result = { ...shown!, written: true, backup: done.backup };
+    const result = { ...shown!, written: true, backup: done.backup };
     written(result, client);
+    return result;
+  };
+
+  const checked = check(options, Boolean(ctx.values.yes));
+  const { client } = checked;
+  const had = allowedAlready(ctx.home, checked.agent);
+  const can = options.write ? 'read and write' : 'read';
+  let result: Connected;
+  if (ctx.values.yes) {
+    result = runAll(client);
   } else {
-    // Asked, an uneditable file only means no question.
-    const p = prepare(options, false);
+    if (checked.plan && !ctx.values.json && io.ask) {
+      // Nothing changes before the answer: the setup (and its token) is made only on a yes.
+      const does = client.key === 'claude-code' ? `runs claude mcp add for Claude Code` : `writes it to ${checked.file}`;
+      say(`Skeinwise can connect ${checked.agent} for you: it makes a new token that lets it ${can} your record and ${does}.\n`);
+      if (had) say(`The token ${checked.agent} has now stops working when it does.\n`);
+      const question = client.key === 'claude-code' ? 'Run it now?' : `Write it to ${checked.file}? A copy of the file as it is now is kept beside it.`;
+      const answer = await io.ask(`${question} (y/N) `);
+      if (answer !== null && /^y(es)?$/i.test(answer.trim())) {
+        result = runAll(client);
+        footer(result.agent);
+        return 0;
+      }
+      if (answer !== null) {
+        say(`\nNothing was changed${had ? `: ${checked.agent} keeps the token it has` : ''}.\n`);
+        say(`skeinwise connect ${client.key} --yes${options.write ? ' --write' : ''} does it without asking; --json prints the setup to paste yourself, with a new token.\n`);
+        return 0;
+      }
+      // Nobody can answer (no terminal): print the setup instead, as below.
+    }
+    // Printing the setup needs a token, so this path allows the agent; it says so first when that replaces one.
+    if (had) {
+      const warning = `This makes ${checked.agent} a new token: the one in its config now stops working until you put the new one in.\n`;
+      if (ctx.values.json) io.err(warning);
+      else say(`${warning}\n`);
+    }
+    const p = allow(options, checked);
     result = connected(p);
     intro(result, client);
-    let go = false;
-    if (p.plan && !ctx.values.json && io.ask) {
-      const question = client.key === 'claude-code' ? 'Run it now?' : `Write it to ${p.file}? A copy of the file as it is now is kept beside it.`;
-      const answer = await io.ask(`${question} (y/N) `);
-      go = answer !== null && /^y(es)?$/i.test(answer.trim());
-    }
-    if (go && p.plan) {
-      result.backup = write(io.env, p.plan, p.launch, p.serverEnv, options.now);
-      result.written = true;
-      written(result, client);
-    } else if (p.unwritable) {
-      say(`\n${p.unwritable}\n`);
-    } else {
-      say(`\nOr let Skeinwise ${client.key === 'claude-code' ? 'run it' : 'write it'} for you: skeinwise connect ${client.key} --yes${ctx.values.write ? ' --write' : ''}\n`);
-    }
+    if (p.unwritable) say(`\n${p.unwritable}\n`);
+    else say(`\nOr let Skeinwise ${client.key === 'claude-code' ? 'run it' : 'write it'} for you: skeinwise connect ${client.key} --yes${ctx.values.write ? ' --write' : ''}\n`);
   }
-  say(`What ${result.agent} asks for and gets: skeinwise mcp log. Take its token back: skeinwise mcp deny ${result.agent}\n`);
+  footer(result.agent);
   if (ctx.values.json) ctx.json(result);
   return 0;
 }

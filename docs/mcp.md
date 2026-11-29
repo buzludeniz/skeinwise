@@ -25,7 +25,15 @@ agent needs, token included. Add `--write` to let the agent write notes and tags
 it asks, and it sets the agent up itself: for Claude Code it runs `claude mcp add`, and for the others it edits their
 config file. First it keeps a copy of the file as it was, beside it, as `<file>.skeinwise-backup-<time>`. A config file
 it can't edit safely, such as JSON that doesn't parse, is left alone, and the token doesn't change. Running `connect`
-again gives the agent a new token and stops the old one.
+again gives the agent a new token and stops the old one. When it asks, nothing changes until you answer yes: a no keeps
+the token the agent has. When nobody can be asked (`--json`, or no terminal), it makes the new token to print and says
+first that the agent's current one stops working.
+
+Each Claude Code account gets its own name, so connecting one never stops another: the default account
+(`~/.claude.json`) is `claude-code`, and an account in another folder, picked with `CLAUDE_CONFIG_DIR`, is named after
+that folder: `CLAUDE_CONFIG_DIR=~/.claude-2 skeinwise connect claude-code` allows `claude-code-2`. The app's Settings,
+under AI agents, has a Connect button for each agent and each Claude Code account it finds; it does what
+`connect --yes` does and never shows the token.
 
 `skeinwise setup` brings your AI histories and notes in and names the `connect` command for each agent it finds.
 `skeinwise doctor` checks the setup: Node, the record folder, the model server, and each agent config that starts
