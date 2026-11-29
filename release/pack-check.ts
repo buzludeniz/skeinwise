@@ -3,6 +3,7 @@
 // it publishes. It exits 1 and names each problem when the package must not ship.
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { LICENSES_FILE } from './third-party.ts';
 
 export interface PackFile {
   path: string;
@@ -22,7 +23,8 @@ const RECORDS = /\.(db|db-wal|db-shm|sqlite3?|jsonl)$/i;
 export function packProblems(files: readonly PackFile[], bin: string, platform: string = process.platform): string[] {
   const problems: string[] = [];
   const paths = new Set(files.map((f) => f.path));
-  for (const need of [bin, 'dist/web/index.html', 'package.json', 'README.md', 'LICENSE', 'CHANGELOG.md', 'SECURITY.md']) {
+  const needs = [bin, 'dist/web/index.html', `dist/web/${LICENSES_FILE}`, 'package.json', 'README.md', 'LICENSE', 'CHANGELOG.md', 'SECURITY.md'];
+  for (const need of needs) {
     if (!paths.has(need)) problems.push(`${need} is missing`);
   }
   for (const f of files) {
