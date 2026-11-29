@@ -5,6 +5,44 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's note
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-29
+
+Connect agents from the app, and the plain address opens the record again.
+
+### Added
+
+- **Connect from the app.** Settings, under AI agents, has a row for each agent found on this computer: Claude Code once
+  for each account, Codex, Cursor and Claude desktop. Each row offers **Read** or **Read and write** and **Connect** (or
+  **Reconnect**), and says whether the token in that agent's config still works. It does what `skeinwise connect <agent>
+  --yes` does, backup of the agent's config included, and never shows the token.
+- **A name for each Claude Code account.** The default account (`~/.claude.json`) stays `claude-code`, and an account in
+  another folder, picked with `CLAUDE_CONFIG_DIR`, is named after that folder (`claude-code-2`). Connecting one account
+  no longer stops another's token.
+- **Remember this browser.** A page opened with the full address offers to remember the browser for 30 days. From then
+  on the bare address, such as `http://127.0.0.1:7319/`, opens the record in that browser, through restarts and updates.
+  The browser holds a key in an HttpOnly, SameSite=Strict cookie, and the record folder keeps only its hash. The key can
+  read, search and ask and make the everyday changes; connecting agents, unlocking, quitting, the model and where words
+  go, the usage cap, exclusions, a source's status and Live capture still need the token, and a key can mark a thread
+  not mine but not take it back. Settings, under Browsers, lists the remembered browsers with **Forget** for each. [What
+  it trades](docs/security.md#opening-the-app-the-token-and-remembered-browsers).
+- **`skeinwise open`** opens the running app with a one-time address, good once within a minute, after checking that the
+  server on the port is this record's. The token never goes on a command line. `--print` prints the address. An address
+  that has run out says to restart `serve` without `--keep-token` if you didn't open it yourself.
+
+### Changed
+
+- **`skeinwise connect` asks first at a terminal, every time**, and nothing changes until you answer yes. The new token
+  is saved only once the agent's config holds it: if the file can't be written, the config is put back, and if `claude
+  mcp add` fails, Skeinwise's entry in Claude Code's config is put back and the rest of the file is left as Claude Code
+  wrote it. Either way the agent keeps the token it has. A config it can't edit safely, such as a link to another file,
+  is left alone.
+
+### Fixed
+
+- **The package carries the licences of the code the page bundles.** The minified page had dropped the copyright and
+  permission notices of three.js, Preact and Lucide. They now ship in `dist/web/third-party-licenses.txt`, and the
+  release refuses a package without it.
+
 ## [1.1.3] - 2026-11-28
 
 Three time layouts for the brain: Stream, Week clock and Calendar.
@@ -156,7 +194,8 @@ The record and the command line.
 - Dedupe and versions: importing again skips what is already in the record, and changed text becomes a new version.
 - Full-text search, the `skeinwise` command and an invented demo record.
 
-[Unreleased]: https://github.com/buzludeniz/skeinwise/compare/v1.1.3...HEAD
+[Unreleased]: https://github.com/buzludeniz/skeinwise/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/buzludeniz/skeinwise/compare/v1.1.3...v1.2.0
 [1.1.3]: https://github.com/buzludeniz/skeinwise/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/buzludeniz/skeinwise/compare/v1.0.0...v1.1.2
 [1.0.0]: https://github.com/buzludeniz/skeinwise/compare/v0.3.0...v1.0.0
