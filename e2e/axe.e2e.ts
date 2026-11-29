@@ -65,7 +65,8 @@ const panel = (name: string) => (page: Page) => page.getByRole('complementary', 
 const section = (name: string) => (page: Page) => page.getByRole('region', { name });
 const canvas = (page: Page) => page.locator('.brain-host canvas');
 
-/** The Neural view, as it opens, then lit by a search with the inspector open and a new entry's spark. */
+/** The Neural view, as it opens, then lit by a search with the inspector open, then with a new entry's spark. (On a
+ * phone the spark's note waits while the inspector's sheet is open, so it is scanned once the light is cleared.) */
 const NEURAL: Screen = {
   name: 'neural',
   run: async (page, scan) => {
@@ -73,9 +74,12 @@ const NEURAL: Screen = {
     await expect(page.locator('.neural-view canvas')).toBeVisible();
     await scan('neural');
     await open(page, 'neural-lit', '&q=sqlite');
-    await expect(page.getByRole('complementary', { name: 'What is lit' }).locator('mark').first()).toBeVisible();
-    await expect(page.getByRole('status').filter({ hasText: 'New entry' })).toBeVisible();
+    const insp = page.getByRole('complementary', { name: 'What is lit' });
+    await expect(insp.locator('mark').first()).toBeVisible();
     await scan('neural, lit');
+    await insp.getByRole('button', { name: 'Clear the lit entries' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'New entry' })).toBeVisible();
+    await scan('neural, new entry');
   },
 };
 

@@ -1,6 +1,7 @@
 // The empty record's first step: on an empty brain the brain's own empty state shows the step the next-step card would
-// (nextStep.ts's ADD_STEP), its button opens Add, the card itself stays away so the canvas says it once, and axe finds
-// nothing serious or critical over the empty state in a dark theme and a light one.
+// (nextStep.ts's ADD_STEP), in the Neural view the Brain opens on and in the Graph, its button opens Add, the card
+// itself stays away so the canvas says it once, and axe finds nothing serious or critical over either empty state in a
+// dark theme and a light one.
 //
 // The record is emptied in the page's own requests only: GET /api/brain is answered with an empty brain, packed as the
 // server packs one (packBrain), so nothing changes on the server, which smoke.e2e.ts may be using beside this file.
@@ -63,12 +64,14 @@ async function openEmptyRecord(page: Page, theme?: string): Promise<string[]> {
   return errors;
 }
 
-/** The brain's empty state, once the empty record is in. */
-async function emptyState(page: Page): Promise<Locator> {
-  const state = page.locator('.brain-view .brain-fallback').filter({ hasText: 'Nothing woven yet' });
+/** The brain's empty state, once the empty record is in: the Neural view's, which the Brain opens on, or the Graph's. */
+async function emptyState(page: Page, view: 'neural' | 'graph' = 'neural'): Promise<Locator> {
+  const state = page.locator(view === 'neural' ? '.neural-view .neural-fallback' : '.brain-view .brain-fallback').filter({ hasText: 'Nothing woven yet' });
   await expect(state).toBeVisible();
   return state;
 }
+
+const showGraph = (page: Page) => page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Graph' }).click();
 
 const addButton = (state: Locator) => state.getByRole('button', { name: 'Add your first files', exact: true });
 const card = (page: Page) => page.getByRole('complementary', { name: 'Next step' });
@@ -84,7 +87,12 @@ test('the empty brain shows the first step, its button opens Add, and no card sa
   await expect(card(page)).toHaveCount(0);
   await expect(page.locator('.s6-next')).toHaveCount(0);
 
-  await addButton(state).click();
+  // The Graph says the same, and its button opens Add.
+  await showGraph(page);
+  const graph = await emptyState(page, 'graph');
+  await expect(graph).toContainText(ADD_STEP.sentence);
+  await expect(card(page)).toHaveCount(0);
+  await addButton(graph).click();
   await expect(page.getByRole('complementary', { name: 'Add' })).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -107,13 +115,17 @@ for (const theme of ['dusk', 'paper']) {
   test(`axe finds nothing serious over the empty state, ${theme}`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const errors = await openEmptyRecord(page, theme);
-    const state = await emptyState(page);
-    await expect(addButton(state)).toBeVisible();
-    await page.waitForLoadState('networkidle');
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).include('.brain-fallback').analyze();
-    const failing = violations
-      .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-      .map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`);
+    const failing: string[] = [];
+    for (const view of ['neural', 'graph'] as const) {
+      if (view === 'graph') await showGraph(page);
+      const state = await emptyState(page, view);
+      await expect(addButton(state)).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      const where = view === 'neural' ? '.neural-fallback' : '.brain-fallback';
+      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).include(where).analyze();
+      for (const v of violations)
+        if (v.impact === 'serious' || v.impact === 'critical') failing.push(`${view}: ${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`);
+    }
     expect(failing).toEqual([]);
     expect(errors).toEqual([]);
   });

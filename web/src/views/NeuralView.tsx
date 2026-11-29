@@ -200,14 +200,16 @@ export function NeuralView() {
       )}
 
       {lit && brain && model && !clip && <Inspector refEl={insp} brain={brain} model={model} />}
-      {sparked && brain && model && !clip && <SparkNote point={sparked} brain={brain} model={model} />}
-      {model && !empty && !compact && (
-        <p class="neural-legend glass" data-neural-panel>
-          {model.kind === 'hub' ? 'Lobes are areas, nerves are hubs' : model.kind === 'project' ? 'Lobes are areas, nerves are projects' : 'Lobes are areas, nerves are sources'}
-          , points are entries. Drag to turn, scroll to zoom, double-click to face front.
-          {model.hiddenGroups > 0 && ` ${plural(model.hiddenGroups, 'smaller group')} are in the Graph.`}
-        </p>
-      )}
+      <div class="neural-foot">
+        {sparked && brain && model && !clip && <SparkNote point={sparked} brain={brain} model={model} />}
+        {model && !empty && !compact && (
+          <p class="neural-legend glass" data-neural-panel>
+            {model.kind === 'hub' ? 'Lobes are areas, nerves are hubs' : model.kind === 'project' ? 'Lobes are areas, nerves are projects' : 'Lobes are areas, nerves are sources'}
+            , points are entries. Drag to turn, scroll to zoom, double-click to face front.
+            {model.hiddenGroups > 0 && ` ${plural(model.hiddenGroups, 'smaller group')} are in the Graph.`}
+          </p>
+        )}
+      </div>
       {model && <Outline model={model} />}
     </section>
   );
@@ -265,8 +267,13 @@ function NeuralSearch() {
   const lit = useApp((s) => s.lit);
   const [text, setText] = useState(() => (lit ? (quoted(lit.label) ?? '') : ''));
   const timer = useRef(0);
+  // The field follows what is lit: empty when nothing is, and the words of a search lit from elsewhere (a seed, an agent).
   useEffect(() => {
     if (!lit) setText('');
+    else {
+      const q = quoted(lit.label);
+      if (q !== null) setText((t) => (t.trim() === q ? t : q));
+    }
   }, [lit]);
   const run = (q: string) => {
     window.clearTimeout(timer.current);

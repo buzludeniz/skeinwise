@@ -188,6 +188,9 @@ export function BrainView() {
             </Button>
           </div>
         )}
+        {/* On a phone the View switch sits up here, so the Layout bar along the bottom keeps its six layouts. It comes
+            after the lit chip, which keeps the top row, clear of an open card. */}
+        {compact && <Segmented label="View" options={BRAIN_MODES} value="graph" onChange={setBrainMode} />}
         <div class="brain-tools">
           <BrainSearch />
           <Button icon={Focus} kind="quiet" title="Frame the whole cloud (F)" onClick={() => scene?.fit()}>
@@ -206,7 +209,7 @@ export function BrainView() {
       {settings && <ViewSettings onClose={() => setSettings(false)} />}
 
       <div class="brain-layouts">
-        <Segmented label="View" options={BRAIN_MODES} value="graph" onChange={setBrainMode} />
+        {!compact && <Segmented label="View" options={BRAIN_MODES} value="graph" onChange={setBrainMode} />}
         <Segmented label="Layout" options={LAYOUTS} value={layout} onChange={setLayout} />
         {layout !== 'brain' && (
           <Button

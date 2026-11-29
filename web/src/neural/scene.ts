@@ -995,6 +995,12 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   resize.observe(stage);
   layout();
   q.since = performance.now();
+  // A software renderer (SwiftShader or llvmpipe, where there is no graphics card to draw with, as in a virtual machine)
+  // takes about a tenth of a second for each frame, and the page waits on every one. There the figure starts at the
+  // lowest quality: still, at a lower resolution, drawn only when something changes.
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const rendererName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown';
+  if (ADAPTIVE && /swiftshader|llvmpipe|softpipe|software/i.test(rendererName)) while (q.level < 4) stepQuality();
 
   const geometryBytes = [fig.brain, tubeGeo, haloGeo, eg, fg].reduce((sum, g) => {
     let b = g.index ? g.index.array.byteLength : 0;
@@ -1041,7 +1047,6 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     stats() {
       render(performance.now());
       const info = renderer.info;
-      const ext = gl.getExtension('WEBGL_debug_renderer_info');
       return {
         triangles: info.render.triangles,
         calls: info.render.calls,
@@ -1053,7 +1058,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
         quality: q.level,
         frameMsAvg: q.avg,
         frames,
-        renderer: ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown',
+        renderer: rendererName,
       };
     },
     dispose() {
