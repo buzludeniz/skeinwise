@@ -25,18 +25,25 @@ export function loadToken(home: string): string {
  * its name can't send the token anywhere else.
  */
 export function newToken(home: string): string {
-  const file = join(home, 'token');
+  const token = randomBytes(32).toString('hex');
+  replaceOwnerOnly(join(home, 'token'), `${token}\n`);
+  return token;
+}
+
+/**
+ * Writes a file only its owner can read, by writing a new file beside it and renaming that over it: never written
+ * through, so a symlink at its name can't send the text anywhere else, and a reader never sees half a file.
+ */
+export function replaceOwnerOnly(file: string, text: string): void {
   // Safe on Windows too, where O_EXCL follows a dangling link: the name is random and new, so no link can wait there.
   const tmp = `${file}.${randomBytes(8).toString('hex')}.tmp`;
-  const token = randomBytes(32).toString('hex');
   const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
   try {
-    writeSync(fd, `${token}\n`);
+    writeSync(fd, text);
   } finally {
     closeSync(fd);
   }
   renameSync(tmp, file);
-  return token;
 }
 
 /**

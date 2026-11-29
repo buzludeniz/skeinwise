@@ -1,5 +1,6 @@
 // The app's HTTP handler: a JSON API over the record, and the built page. Every API call needs the per-install token
-// in the X-Skeinwise-Token header; requests must name this server's own host, so pages from other sites can't reach it.
+// in the X-Skeinwise-Token header, or the key of a browser the person chose to remember (./browsers.ts); requests must
+// name this server's own host, so pages from other sites can't reach it.
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
@@ -14,6 +15,7 @@ import { type ModelDeps, readServerKey } from '../organiser/model.ts';
 import { undoRun } from '../organiser/runs.ts';
 import type { Store } from '../store/store.ts';
 import { connectFromPage, connectRows, type PanelDeps } from './agent-connect.ts';
+import { browserOfCookie, forgetAllBrowsers, forgetBrowser, forgetCookie, listBrowsers, rememberBrowser, rememberCookie } from './browsers.ts';
 import { streamAsk } from './ask-stream.ts';
 import { backup } from './backup.ts';
 import { cellEntries, parseFilter, tableCounts, type TableProp, tides, timelineBuckets } from './buckets.ts';
@@ -93,6 +95,8 @@ interface Req {
   /** For a handler that writes its own answer (a stream): it returns STREAMED. */
   res: ServerResponse;
   json: () => Promise<Record<string, unknown>>;
+  /** How the request got in: the run token in its header, or a remembered browser's cookie. */
+  via: 'token' | 'browser';
 }
 
 /** A handler's answer when it has written the response itself. */
@@ -204,6 +208,8 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
   };
   const uploads = resolve(home, 'imports');
   /** An agent request's number when it is waiting, else a 404 decided from the list, never from an error's text. */
+  /** The remembered browser this request came from, if its cookie came with it: the page marks it "this browser". */
+  const thisBrowser = (req: Req): string | null => browserOfCookie(home, req.raw.headers.cookie, new Date())?.id ?? null;
   const waitingRequest = (n: number): number => {
     if (!pendingRequests(home, new Date().toISOString()).some((r) => r.id === n)) throw new HttpError(404, `No agent request ${n} is waiting`);
     return n;
@@ -428,6 +434,28 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
     ['GET', /^\/api\/agents$/, () => findAgents(ctx.scanRoot)],
     // The Connect buttons (Settings, AI agents). Never a token: see ./agent-connect.ts.
     ['GET', /^\/api\/agents\/connect$/, () => ({ agents: connectRows(home, ctx.env ?? process.env) })],
+    // Remembered browsers (./browsers.ts). Only the token opens a new one, so a remembered browser can't keep itself
+    // remembered past its 30 days.
+    ['POST', /^\/api\/browser\/remember$/, (req) => {
+      if (req.via !== 'token') throw new HttpError(403, 'Open the address skeinwise serve printed to remember this browser.');
+      const { key, browser } = rememberBrowser(home, new Date());
+      req.res.setHeader('Set-Cookie', rememberCookie(home, key));
+      return { browser };
+    }],
+    ['GET', /^\/api\/browsers$/, (req) => ({ browsers: listBrowsers(home, new Date(), thisBrowser(req)) })],
+    ['POST', /^\/api\/browsers\/([0-9a-f]{16})\/forget$/, (req) => {
+      const id = req.params[0]!;
+      // Which browser asked is known only until its key is forgotten.
+      const current = thisBrowser(req);
+      if (!forgetBrowser(home, id, new Date())) throw new HttpError(404, 'No such remembered browser');
+      if (id === current) req.res.setHeader('Set-Cookie', forgetCookie(home));
+      return { browsers: listBrowsers(home, new Date(), current) };
+    }],
+    ['POST', /^\/api\/browsers\/forget$/, (req) => {
+      forgetAllBrowsers(home);
+      req.res.setHeader('Set-Cookie', forgetCookie(home));
+      return { browsers: [] };
+    }],
     ['POST', /^\/api\/agents\/connect$/, async (req) => {
       try {
         return connectFromPage(home, ctx.env ?? process.env, await req.json(), ctx.connectDeps);
@@ -622,9 +650,20 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
     try {
       const origin = raw.headers.origin;
       if (origin && !allowedHosts().has(origin.replace(/^https?:\/\//, ''))) throw new HttpError(403, 'Wrong origin');
-      const given = raw.headers['x-skeinwise-token'];
-      if (!sameToken(Array.isArray(given) ? given[0] : given, ctx.token)) throw new HttpError(401, 'Missing or wrong token');
       const method = raw.method ?? 'GET';
+      const given = raw.headers['x-skeinwise-token'];
+      let via: Req['via'] = 'token';
+      if (!sameToken(Array.isArray(given) ? given[0] : given, ctx.token)) {
+        if (!browserOfCookie(home, raw.headers.cookie, new Date())) throw new HttpError(401, 'Missing or wrong token');
+        // A browser sends the cookie with any request to this address, whichever page made it, and SameSite doesn't
+        // help: every port of 127.0.0.1 is the same site, so a page another program serves here counts as one. So a
+        // request on the cookie must show it came from this page: Sec-Fetch-Site, which browsers set themselves, must
+        // say same-origin when sent, and a request that can change something must carry an Origin, which matched above.
+        const site = raw.headers['sec-fetch-site'];
+        if (site !== undefined && site !== 'same-origin') throw new HttpError(403, 'Only the Skeinwise page can use this browser\'s key');
+        if (method !== 'GET' && method !== 'HEAD' && !origin) throw new HttpError(403, 'Only the Skeinwise page can use this browser\'s key');
+        via = 'browser';
+      }
       let pathMatched = false;
       for (const [m, re, handler] of routes) {
         const match = re.exec(url.pathname);
@@ -633,7 +672,7 @@ export function createHandler(ctx: AppContext): (req: IncomingMessage, res: Serv
         if (m !== method) continue;
         if (!/^\/api\/(status|unlock|quit)$/.test(url.pathname) && locked()) throw new HttpError(423, 'Skeinwise is locked');
         let body: Promise<Record<string, unknown>> | undefined;
-        const req: Req = { method, url, params: match.slice(1), raw, res, json: () => (body ??= readJson(raw)) };
+        const req: Req = { method, url, params: match.slice(1), raw, res, json: () => (body ??= readJson(raw)), via };
         const answer = await handler(req);
         if (answer !== STREAMED) send(raw, res, 200, answer);
         return;
