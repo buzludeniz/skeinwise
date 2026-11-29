@@ -130,7 +130,7 @@ describe('POST /api/window and GET /api/window/stream', () => {
       [{ type: 'show_in_brain', entryIds: [], hubIds: [], agent: 'Codex' }, /at least one entry or hub id/],
       [{ type: 'show_in_brain', entryIds: [0], agent: 'Codex' }, /Entry ids must be a list of ids/],
       [{ type: 'show_in_brain', entryIds: Array.from({ length: 501 }, (_, i) => i + 1), agent: 'Codex' }, /at most 500/],
-      [{ type: 'set_layout', layout: 'grid', agent: 'Codex' }, /layout must be one of: brain, rings, clusters, stream/],
+      [{ type: 'set_layout', layout: 'grid', agent: 'Codex' }, /layout must be one of: brain, rings, clusters, stream, clock/],
       [{ type: 'highlight', query: 'x'.repeat(201), agent: 'Codex' }, /query must be at most 200 characters/],
       [{ type: 'open_question', question: 'why', agent: 'Codex' }, /question must be one of: when, days, rose, back, lifespan, alone, whose/],
     ];
