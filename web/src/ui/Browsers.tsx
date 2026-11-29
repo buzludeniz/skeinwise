@@ -1,6 +1,9 @@
 // Remembered browsers (src/server/browsers.ts): the offer to remember this one after the page opens with the token, and
 // Settings' list of the ones remembered, with Forget for each and Forget all. The key itself lives in an HttpOnly
 // cookie: the page never reads it, and the server never sends it or its hash in a body.
+//
+// Only the token lists the remembered browsers or forgets another one (src/server/app.ts, COOKIE_ROUTES). A page that
+// came in on this browser's key alone shows this browser, with Forget, and the rest disabled with the way to the token.
 
 import { useEffect, useState } from 'preact/hooks';
 import { KeyRound, Trash2 } from 'lucide-preact';
@@ -9,6 +12,7 @@ import { api, hasToken } from '../api.ts';
 import { fmtDate } from '../format.ts';
 import type { Browser } from '../types.ts';
 import { Button } from './common.tsx';
+import { TokenOnly } from './TokenOnly.tsx';
 
 const REMEMBERED = 'This browser now opens your record for 30 days, without the address.';
 
@@ -43,8 +47,75 @@ export async function offerToRemember(): Promise<void> {
   });
 }
 
-/** Settings, Browsers: the remembered browsers, newest first. */
+const TRADE = (
+  <p class="set-note">
+    A remembered browser opens your record at its address without the token, until its 30 days end or you forget it
+    here. Anyone using this computer’s account in that browser can open it too.
+  </p>
+);
+
+/** Settings, Browsers: with the token, every remembered browser; without it, this one. */
 export function RememberedBrowsers() {
+  return hasToken() ? <AllBrowsers /> : <ThisBrowser />;
+}
+
+/** On a page that came in on this browser's key: this browser, and Forget, which the key may do to itself. */
+function ThisBrowser() {
+  const [browser, setBrowser] = useState<Browser | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.get<{ browser: Browser | null }>('browser').then(
+      (r) => setBrowser(r.browser),
+      (e) => setError(message(e)),
+    );
+  }, []);
+  const forget = async () => {
+    setBusy(true);
+    try {
+      await api.post('browser/forget');
+      setBrowser(null);
+      toast('Forgot this browser. It needs the address skeinwise serve printed, or skeinwise open, from now on.', { tone: 'ok' });
+    } catch (e) {
+      toast(message(e), { tone: 'error' });
+    }
+    setBusy(false);
+  };
+  return (
+    <>
+      {error ? (
+        <p class="set-note" role="alert">
+          Couldn’t read this browser: {error}
+        </p>
+      ) : browser === undefined ? (
+        <p class="soft">Reading this browser…</p>
+      ) : browser ? (
+        <ul class="browser-list">
+          <li>
+            <span id="browser-this">This browser</span>
+            <span class="soft small">
+              Remembered {fmtDate(browser.created)} · until {fmtDate(browser.expires)}
+            </span>
+            <Button small disabled={busy} aria-describedby="browser-this" onClick={() => void forget()}>
+              Forget
+            </Button>
+          </li>
+        </ul>
+      ) : (
+        <p class="soft small">This browser isn’t remembered.</p>
+      )}
+      <TokenOnly>
+        <div class="row">
+          <Button icon={Trash2}>Forget the other browsers</Button>
+        </div>
+      </TokenOnly>
+      {TRADE}
+    </>
+  );
+}
+
+/** On a page with the token: the remembered browsers, newest first. */
+function AllBrowsers() {
   const [browsers, setBrowsers] = useState<Browser[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,19 +137,13 @@ export function RememberedBrowsers() {
     }
     setBusy(false);
   };
-  // Forgetting the browser this page came in on, when it has no token, closes the record to it at the next call.
-  const after = (mine: boolean) =>
-    mine && !hasToken() ? ' This page needs the address skeinwise serve printed from now on.' : '';
   const forget = (b: Browser) =>
     run(
       async () => (await api.post<{ browsers: Browser[] }>(`browsers/${b.id}/forget`)).browsers,
-      `Forgot ${b.current ? 'this browser' : `the browser remembered on ${fmtDate(b.created)}`}.${after(b.current)}`,
+      `Forgot ${b.current ? 'this browser' : `the browser remembered on ${fmtDate(b.created)}`}.`,
     );
   const forgetAll = () =>
-    run(
-      async () => (await api.post<{ browsers: Browser[] }>('browsers/forget')).browsers,
-      `Forgot every remembered browser.${after(!!browsers?.some((b) => b.current))}`,
-    );
+    run(async () => (await api.post<{ browsers: Browser[] }>('browsers/forget')).browsers, 'Forgot every remembered browser.');
 
   const current = browsers?.some((b) => b.current) ?? false;
   return (
@@ -107,7 +172,7 @@ export function RememberedBrowsers() {
         <p class="soft small">No browser is remembered: each one needs the address skeinwise serve printed.</p>
       )}
       <div class="row">
-        {hasToken() && !current && (
+        {!current && (
           <Button icon={KeyRound} disabled={busy} onClick={() => void run(remember, REMEMBERED)}>
             Remember this browser for 30 days
           </Button>
@@ -118,10 +183,7 @@ export function RememberedBrowsers() {
           </Button>
         )}
       </div>
-      <p class="set-note">
-        A remembered browser opens your record at its address without the token, until its 30 days end or you forget it
-        here. Anyone using this computer’s account in that browser can open it too.
-      </p>
+      {TRADE}
     </>
   );
 }

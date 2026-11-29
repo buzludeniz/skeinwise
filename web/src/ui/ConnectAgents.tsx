@@ -8,6 +8,7 @@ import { message } from '../actions.ts';
 import { api } from '../api.ts';
 import type { ConnectRow, PageConnected } from '../types.ts';
 import { Button, Segmented } from './common.tsx';
+import { TokenOnly } from './TokenOnly.tsx';
 
 type Scope = 'read' | 'write';
 
@@ -199,11 +200,13 @@ export function ConnectAgents() {
       ) : !rows ? (
         <p class="soft">Checking the agents…</p>
       ) : (
-        <ul>
-          {rows.map((r) => (
-            <Row key={key(r)} row={r} onConnected={replace} />
-          ))}
-        </ul>
+        <TokenOnly>
+          <ul>
+            {rows.map((r) => (
+              <Row key={key(r)} row={r} onConnected={replace} />
+            ))}
+          </ul>
+        </TokenOnly>
       )}
     </section>
   );

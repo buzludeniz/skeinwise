@@ -30,11 +30,20 @@ describe('remembered browsers in Settings', () => {
     expect(browsers).toContain("b.current ? 'This browser' : 'Another browser'");
   });
 
-  it('offer Remember only to a page that came in with the token', () => {
-    expect(browsers).toContain('hasToken() && !current && (');
-    expect(browsers).toContain('Remember this browser for 30 days');
-    // Forgetting the browser a token-less page came in on closes the record to it, and the page says so.
-    expect(browsers).toContain("mine && !hasToken() ? ' This page needs the address skeinwise serve printed from now on.' : ''");
+  it('list and offer Remember only on a page that came in with the token', () => {
+    expect(browsers).toContain('return hasToken() ? <AllBrowsers /> : <ThisBrowser />;');
+    const all = browsers.slice(browsers.indexOf('function AllBrowsers('));
+    expect(all).toContain('{!current && (');
+    expect(all).toContain('Remember this browser for 30 days');
+  });
+
+  it("show a page on this browser's key only this browser, with Forget, and the rest disabled", () => {
+    const mine = browsers.slice(browsers.indexOf('function ThisBrowser('), browsers.indexOf('function AllBrowsers('));
+    expect(mine).toContain("api.get<{ browser: Browser | null }>('browser')");
+    expect(mine).toContain("await api.post('browser/forget');");
+    expect(mine).not.toContain("'browsers");
+    expect(mine).toMatch(/<TokenOnly>\s*<div class="row">\s*<Button icon=\{Trash2\}>Forget the other browsers<\/Button>/);
+    expect(mine).toContain('It needs the address skeinwise serve printed, or skeinwise open, from now on.');
   });
 
   it('say what remembering trades', () => {
@@ -74,5 +83,40 @@ describe("the Can't open the record message", () => {
     expect(web('actions.ts')).toContain(
       'This browser needs the address skeinwise serve printed, with its token. Open that address, or run skeinwise open in a terminal and it opens it for you.',
     );
+  });
+});
+
+describe('what only the token may change, on a page without it', () => {
+  const tokenOnly = web('ui', 'TokenOnly.tsx');
+  const connect = web('ui', 'ConnectAgents.tsx');
+  const app = web('App.tsx');
+
+  it('shows the same line the server answers with, and disables what it wraps', async () => {
+    const { TOKEN_ONLY } = await import('../../src/server/app.ts');
+    expect(TOKEN_ONLY).toBe('To change this, open Skeinwise with `skeinwise open`.');
+    expect(tokenOnly).toContain('To change this, open Skeinwise with <code>skeinwise open</code>.');
+    expect(tokenOnly).toContain('if (hasToken()) return <>{children}</>;');
+    expect(tokenOnly).toContain('<fieldset class="token-only" disabled>');
+  });
+
+  it('wraps Connect, the model, the usage cap, exclusions and Unlock', () => {
+    expect(connect).toMatch(/<TokenOnly>\s*<ul>\s*\{rows\.map/);
+    expect(settings).toMatch(/<Group title="AI model">\s*<TokenOnly>\s*<Model config=\{config\} \/>\s*<LiveSettings config=\{config\} \/>\s*<\/TokenOnly>/);
+    expect(settings).toMatch(/<Group title="Usage cap">\s*<TokenOnly>\s*<Field/);
+    expect(settings).toMatch(/<Group title="Exclusions">\s*<TokenOnly>/);
+    const lock = app.slice(app.indexOf('function LockScreen('), app.indexOf('function Fatal('));
+    expect(lock).toMatch(/<TokenOnly>\s*<button[\s\S]*<span>Unlock<\/span>\s*<\/button>\s*<\/TokenOnly>/);
+  });
+
+  it('waits for the token before the page draws, so nothing shows disabled by mistake', () => {
+    const main = web('main.tsx');
+    expect(main.indexOf('void initToken()')).toBeLessThan(main.indexOf('render(<App />'));
+  });
+
+  it('take their look from the theme variables', () => {
+    const css = web('styles.css');
+    const own = [...css.matchAll(/(?:^|\n)(\.token-only[^{}\n]*)\{([^}]*)\}/g)].map((m) => m[2]!);
+    expect(own.length).toBe(3);
+    for (const body of own) expect(body).not.toMatch(OWN_LOOK);
   });
 });

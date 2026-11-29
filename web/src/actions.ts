@@ -1,7 +1,7 @@
 // Everything that changes the app: loading the record, moving between views, saving settings, lighting points,
 // toasts and undo.
 
-import { api, ApiError, onLocked, onUnauthorised } from './api.ts';
+import { api, ApiError, codeRefused, onLocked, onUnauthorised } from './api.ts';
 import type { ColourGrouping } from './groups.ts';
 import type { Layout } from './layout.ts';
 import { getState, type NavSection, type Organiser, type Panel, setState, type Target, type Toast } from './store.ts';
@@ -31,9 +31,15 @@ export function message(error: unknown): string {
 export async function boot(): Promise<void> {
   onLocked(() => setState({ locked: true }));
   // A 401 means this page has no token and this browser isn't remembered, or its 30 days are over.
+  // A one-time address from skeinwise open that had run out says so first.
   onUnauthorised(() =>
     setState({
-      fatal: 'This browser needs the address skeinwise serve printed, with its token. Open that address, or run skeinwise open in a terminal and it opens it for you.',
+      fatal: [
+        codeRefused(),
+        'This browser needs the address skeinwise serve printed, with its token. Open that address, or run skeinwise open in a terminal and it opens it for you.',
+      ]
+        .filter(Boolean)
+        .join(' '),
     }),
   );
   try {

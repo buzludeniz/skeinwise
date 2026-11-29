@@ -15,6 +15,7 @@ import { Button, Logo } from './ui/common.tsx';
 import { CompactTabs } from './ui/Compact.tsx';
 import { openRail, RAIL_KEYS, Rail } from './ui/Rail.tsx';
 import { Settings } from './ui/Settings.tsx';
+import { TokenOnly } from './ui/TokenOnly.tsx';
 import { AddPanel } from './views/Add.tsx';
 import { BrainView } from './views/BrainView.tsx';
 import { Editor } from './views/Editor.tsx';
@@ -166,15 +167,18 @@ function LockScreen() {
         <Logo size={44} />
         <h1>Skeinwise is locked</h1>
         <p>Your record is closed, and agents can't read it until you unlock.</p>
-        <button
-          ref={ref}
-          type="button"
-          class="btn btn-primary"
-          onClick={() => void unlock().catch((error: unknown) => toast(`Couldn't unlock: ${message(error)}`, { tone: 'error' }))}
-        >
-          <LockIcon size={16} aria-hidden="true" />
-          <span>Unlock</span>
-        </button>
+        {/* Only the token unlocks: a page that came in on a remembered browser's key shows the way to it. */}
+        <TokenOnly>
+          <button
+            ref={ref}
+            type="button"
+            class="btn btn-primary"
+            onClick={() => void unlock().catch((error: unknown) => toast(`Couldn't unlock: ${message(error)}`, { tone: 'error' }))}
+          >
+            <LockIcon size={16} aria-hidden="true" />
+            <span>Unlock</span>
+          </button>
+        </TokenOnly>
       </div>
     </div>
   );

@@ -2215,6 +2215,26 @@ input.editor-title {
   margin: 4px 0 10px;
 }
 
+/* What only the run token may change, on a page that came in on a remembered browser's key (ui/TokenOnly.tsx). */
+.token-only {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.token-only > :not(.token-only-note) {
+  opacity: 0.6;
+}
+
+.token-only-note {
+  font-size: var(--text-small);
+  color: var(--ink-soft);
+  padding: 7px 10px;
+  border-left: 2px solid var(--accent);
+  margin: 4px 0 10px;
+}
+
 .agent-list {
   margin-bottom: 10px;
 }

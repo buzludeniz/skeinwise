@@ -46,7 +46,7 @@ describe('readEvents', () => {
 describe('api.stream', () => {
   it('sends the token, hands over each event, and stops when asked', async () => {
     const { api, initToken } = await import('../../web/src/api.ts');
-    initToken();
+    await initToken();
     const sent: { url: string; init: RequestInit }[] = [];
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
       sent.push({ url, init });

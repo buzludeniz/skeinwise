@@ -13,6 +13,7 @@ import type { Agent, Config } from '../types.ts';
 import { AgentRequests } from './AgentRequests.tsx';
 import { RememberedBrowsers } from './Browsers.tsx';
 import { ConnectAgents } from './ConnectAgents.tsx';
+import { TokenOnly } from './TokenOnly.tsx';
 import { Button, Segmented, Switch, useFocusTrap } from './common.tsx';
 
 // Proof of date and daily backups aren't in 1.0, so they get no switch, as sync gets no group. A choice stored by an
@@ -376,10 +377,13 @@ function Sheet() {
               <Agents config={config} />
             </Group>
             <Group title="AI model">
-              <Model config={config} />
-              <LiveSettings config={config} />
+              <TokenOnly>
+                <Model config={config} />
+                <LiveSettings config={config} />
+              </TokenOnly>
             </Group>
             <Group title="Usage cap">
+              <TokenOnly>
               <Field
                 label="Tokens a month for an outside model"
                 type="number"
@@ -391,6 +395,7 @@ function Sheet() {
                 }}
                 hint={`Now ${fmtNum(config.usageCap.monthlyTokens)}. At the cap, runs wait for the next month.`}
               />
+              </TokenOnly>
             </Group>
             <Group title="Backup">
               <div class="row">
@@ -404,6 +409,7 @@ function Sheet() {
               <RememberedBrowsers />
             </Group>
             <Group title="Exclusions">
+              <TokenOnly>
               <label class="field">
                 <span class="field-label">Rules, one a line</span>
                 <textarea
@@ -423,6 +429,7 @@ function Sheet() {
               </label>
               <Note>The organiser doesn’t apply these rules yet; they are kept. To leave a whole source out now, use skeinwise exclude.</Note>
               <Switch label="Redact names and numbers before an outside model" checked={config.exclusions.redact} onChange={(redact) => void saveConfig({ exclusions: { redact } })} />
+              </TokenOnly>
             </Group>
             <Group title="Appearance">
               <Appearance config={config} />
