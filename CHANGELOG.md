@@ -5,32 +5,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's note
 
 ## [Unreleased]
 
-The Neural view draws a real nervous system: Z-Anatomy's, adapted.
-
-### Changed
-
-- **The Neural view's figure is the Z-Anatomy nervous system.** The brain's cortex, cerebellum and stem, the spinal
-  cord and the nerves of the whole body come from [Z-Anatomy](https://www.z-anatomy.com)'s 3D model, in place of the
-  figure the page built. The cortex's gyri are grouped into the view's frontal, parietal, temporal and occipital
-  lobes, and the model's own nerves carry the 30 the view names (median, ulnar, radial, musculocutaneous, the
-  intercostals, sciatic, tibial, common fibular, femoral, saphenous and obturator, each side its own). Every part keeps
-  Z-Anatomy's true size and place, so the brain is as small beside the body as a real one; the wheel zooms toward the
-  pointer to look at it, and **Fit** or a double-click brings the whole body back.
-- **Everything the view did, it still does.** The theme's colours, pulses out and back in, entry flashes, waves over
-  the cortex and the lobes breathing, the labels, the hover tip, the inspector and search lighting, **Fit** (F), Reduce
-  motion, and the still figure in a browser without a graphics card.
-- **Loaded when the view opens.** The model is one file of 0.75 MB (`models/nervous-system.glb.gz`, about 271,000
-  triangles), fetched the first time the Neural view opens and ready in about 0.3 seconds. If it cannot be
-  had, the view draws the built figure as before; `?figure=built` in the address asks for that one.
-- **Credited.** The legend credits Z-Anatomy while its figure is drawn, and the model ships with a licence file that
-  says what was changed (`models/LICENSE.txt`). The model is under CC BY-SA 4.0, not MIT; the README's Licence
-  section says so. `third-party-licenses.txt` lists it, and the meshoptimizer decoder (MIT) that unpacks it.
-- **The package** is 0.75 MB bigger (1.45 MB packed), nearly all of it the model.
-- **README pictures** of the Neural view were made again with the new figure.
-
 ## [1.4.0] - 2026-11-29
 
-The Galaxy view: the record as two galaxies of stars that collide and merge around their black holes.
+The Galaxy view: the record as two galaxies of stars that collide and merge around their black holes. And the Neural
+view draws a real nervous system: Z-Anatomy's, adapted.
 
 ### Added
 
@@ -58,6 +36,27 @@ The Galaxy view: the record as two galaxies of stars that collide and merge arou
   browser holding pages to 30 frames a second doesn't count as slow. A lost graphics context stops the drawing.
 - **Screenshots and clips in the README.** The collision first, then each view. `pnpm media` makes them again from the
   demo record.
+
+### Changed
+
+- **The Neural view's figure is the Z-Anatomy nervous system.** The brain's cortex, cerebellum and stem, the spinal
+  cord and the nerves of the whole body come from [Z-Anatomy](https://www.z-anatomy.com)'s 3D model, in place of the
+  figure the page built. The cortex's gyri are grouped into the view's frontal, parietal, temporal and occipital
+  lobes, and the model's own nerves carry the 30 the view names (median, ulnar, radial, musculocutaneous, the
+  intercostals, sciatic, tibial, common fibular, femoral, saphenous and obturator, each side its own). Every part keeps
+  Z-Anatomy's true size and place, so the brain is as small beside the body as a real one; the wheel zooms toward the
+  pointer to look at it, and **Fit** or a double-click brings the whole body back.
+- **Everything the view did, it still does.** The theme's colours, pulses out and back in, entry flashes, waves over
+  the cortex and the lobes breathing, the labels, the hover tip, the inspector and search lighting, **Fit** (F), Reduce
+  motion, and the still figure in a browser without a graphics card.
+- **Loaded when the view opens.** The model is one file of 0.75 MB (`models/nervous-system.glb.gz`, about 271,000
+  triangles), fetched the first time the Neural view opens and ready in about 0.3 seconds. If it cannot be
+  had, the view draws the built figure as before; `?figure=built` in the address asks for that one.
+- **Credited.** The legend credits Z-Anatomy while its figure is drawn, and the model ships with a licence file that
+  says what was changed (`models/LICENSE.txt`). The model is under CC BY-SA 4.0, not MIT; the README's Licence
+  section says so. `third-party-licenses.txt` lists it, and the meshoptimizer decoder (MIT) that unpacks it.
+- **The package** is 0.75 MB bigger (1.45 MB packed), nearly all of it the model.
+- **README pictures** of the Neural view were made again with the new figure.
 
 ## [1.3.1] - 2026-11-29
 
