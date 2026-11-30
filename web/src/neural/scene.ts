@@ -8,11 +8,13 @@
 // glass blends exactly as the panels' CSS does, and they follow the app's theme (restyle reads them again). The figure
 // turns slowly and is alive: pulses run out from the cortex along every nerve and others run back in, each a bright head
 // with a fading tail and a glow round it; the entries on a nerve flash as a pulse passes and now and then on their own;
-// slow waves sweep over the cortex and each lobe glows and fades. All of it is brighter along what is lit. A touch stops
-// the turning, which starts again after a few seconds left alone. With Reduce motion on, or on a software renderer, it
-// stands still.
-// The pulses alone run at about 30 fps, and on a slow machine the quality steps down (?adaptive=0 turns that off);
-// stepping down never stops the motion.
+// slow waves sweep over the cortex and each lobe glows and fades. All of it is brighter along what is lit. A drag or a
+// zoom takes the camera: the figure stays where it was put, without turning, until Fit (or a double-click) gives the
+// camera back. Pause holds the motion, the turn with it, where it is, and Play runs on from there. With Reduce motion on
+// it starts paused, standing still; on a software renderer it stands still and cannot play.
+// The pulses alone run at about 30 fps. On a slow machine the quality steps down, and back up after sustained good
+// frames; a browser's steady 30 fps cap is told apart from slow frames and left alone (?adaptive=0 turns all of that
+// off). Stepping down never stops the motion. When the graphics card takes the context back, nothing is drawn again.
 
 import {
   AdditiveBlending,
@@ -317,6 +319,9 @@ export interface NeuralSceneOptions {
   describe(entry: number, match: boolean): [string, string];
   onOpen(entry: number): void;
   onLost(): void;
+  /** Whether the motion is paused, and whether it can play at all (not on a software renderer): called as the scene
+   * starts and whenever either changes. */
+  onMotion?(state: { paused: boolean; canPlay: boolean }): void;
   /** The figure to draw (loadFigure gives it); without one, the built figure. */
   figure?: Figure;
 }
@@ -335,6 +340,16 @@ export interface NeuralStats {
   frameMsAvg: number;
   frames: number;
   renderer: string;
+  /** Paused (by Pause, or Reduce motion), and still (paused, or on a software renderer). */
+  paused: boolean;
+  still: boolean;
+  /** Seconds of motion played: the pulses' clock, which stands while still. */
+  seconds: number;
+  /** Turning on its own, and whether the camera is the scene's (false after a drag or a zoom, until Fit). */
+  turning: boolean;
+  framing: boolean;
+  /** The camera's distance from the figure's middle. */
+  distance: number;
 }
 
 export interface NeuralScene {
@@ -345,8 +360,11 @@ export interface NeuralScene {
   /** Space the panels take at the top and right, so the figure centres in what is left. */
   setInsets(top: number, right: number): void;
   setView(name: 'front' | 'side' | 'back'): void;
-  /** Turns the figure to face front and frames it, as a double-click does; it starts turning again a few seconds later. */
+  /** Turns the figure to face front and frames it, as a double-click does, and gives the camera back to the scene: it
+   * starts turning again a few seconds later. */
   faceFront(): void;
+  /** Pauses the motion where it is, or plays it on from there. */
+  setPaused(paused: boolean): void;
   /** Reads the figure's colours from the stage again, after the app's theme changed. */
   restyle(): void;
   turntable(seconds?: number, degrees?: number): Promise<void>;
@@ -359,7 +377,7 @@ export interface NeuralScene {
 const IDLE = 0.9;
 const IDLE_LIGHT = 1;
 const IDLE_LIT = 0.3;
-/** How long the figure is left alone before it turns again. */
+/** After Fit, how long the figure holds the view it framed before it turns again. */
 const RESUME_MS = 6000;
 const VIEWS = { front: { az: -32, el: 14 }, side: { az: 90, el: 10 }, back: { az: 158, el: 28 } };
 /** The Z-Anatomy figure is a true human body, so its front view faces front, upright, turned only a little. */
@@ -393,7 +411,7 @@ interface Tween {
 
 declare global {
   interface Window {
-    skeinwiseNeural?: { ready: boolean; webgl: boolean } & Partial<Pick<NeuralScene, 'setView' | 'turntable' | 'stats'>>;
+    skeinwiseNeural?: { ready: boolean; webgl: boolean } & Partial<Pick<NeuralScene, 'setView' | 'turntable' | 'stats' | 'setPaused'>>;
   }
 }
 
@@ -405,7 +423,12 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   const params = new URLSearchParams(location.search);
   const ADAPTIVE = params.get('adaptive') !== '0';
   const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
-  let motion = !motionQuery.matches;
+  // Paused by Pause or by Reduce motion (which starts the figure paused); still when paused or on a software renderer.
+  let paused = motionQuery.matches;
+  let software = false;
+  let still = paused;
+  // The graphics card took the context back: nothing is drawn or moved again (the view shows its card).
+  let lost = false;
 
   let renderer: WebGLRenderer;
   try {
@@ -428,11 +451,12 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   const scene = new Scene();
   const uDpr = { value: 1 };
   const uTime = { value: 0 };
-  const uPulse = { value: motion ? 1 : 0 };
+  // Reduce motion's still look has no pulses and steady entries; Pause keeps the frame as it was, pulses and all.
+  const uPulse = { value: still ? 0 : 1 };
   const uIdle = { value: IDLE };
   let quiet = false; // something is lit, so the travelling light on the rest is fainter
   const uGlow = { value: 1 };
-  const uMotion = { value: motion ? 1 : 0 };
+  const uMotion = { value: still ? 0 : 1 };
   const uProj = { value: 1 };
   const uLit = { value: new Vector4(0, 0, 0, 0) };
   const uLitCbl = { value: 0 };
@@ -639,7 +663,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   controls.zoomSpeed = 0.7;
   controls.minPolarAngle = 0.24 * Math.PI;
   controls.maxPolarAngle = 0.6 * Math.PI;
-  controls.autoRotate = motion;
+  controls.autoRotate = !still;
   controls.autoRotateSpeed = 0.8; // a turn in about 75 seconds
   // The Z-Anatomy figure's brain is as small as a real one beside the body, so the wheel zooms towards the cursor and
   // comes in close enough to fill the view with the head; Fit and a double-click bring the whole body back.
@@ -660,6 +684,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   const currentDpr = () => Math.min(window.devicePixelRatio || 1, 2) * dprScale;
   const tanHalf = Math.tan((FOV * Math.PI) / 360);
   function layout() {
+    if (lost) return;
     W = Math.max(1, stage.clientWidth);
     H = Math.max(1, stage.clientHeight);
     const A = 120;
@@ -936,6 +961,9 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   // ---- Hover: the nearest shown entry within 10 px gets a small label; a click on it opens it.
   let hoverAt: [number, number] | null = null;
   let hovered = -1;
+  // The entry the tip's words are for, and whether it matched: they are written again only when either changes.
+  let tipFor = -1;
+  let tipLit = false;
   function updateHover() {
     hovered = -1;
     if (!hoverAt) {
@@ -961,10 +989,15 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     }
     hovered = slotEntry[best]!;
     const [x, y] = toScreen(slotPos[best]!);
-    const [a, b] = o.describe(hovered, !!slotMatch[best]);
-    const lines = tip.children;
-    if (lines[0]) lines[0].textContent = a;
-    if (lines[1]) lines[1].textContent = b;
+    const lit = !!slotMatch[best];
+    if (hovered !== tipFor || lit !== tipLit) {
+      tipFor = hovered;
+      tipLit = lit;
+      const [a, b] = o.describe(hovered, lit);
+      const lines = tip.children;
+      if (lines[0]) lines[0].textContent = a;
+      if (lines[1]) lines[1].textContent = b;
+    }
     const left = Math.min(Math.round(x + 10), W - 250);
     tip.style.transform = `translate(${Math.max(4, left)}px, ${Math.max(4, Math.round(y - 40))}px)`;
     tip.hidden = false;
@@ -991,9 +1024,9 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   };
   const onUp = (ev: PointerEvent) => {
     if (!downAt) return;
-    const still = Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) < 4;
+    const tap = Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) < 4;
     downAt = null;
-    if (!still) return;
+    if (!tap) return;
     const r = canvas.getBoundingClientRect();
     hoverAt = [ev.clientX - r.left, ev.clientY - r.top];
     updateHover();
@@ -1024,31 +1057,63 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     }
     return true;
   }
-  // A touch stops the turning; it starts again once the figure has been left alone for a while.
+  // After Fit the figure turns again once it has held the view a while; never after a drag or a zoom.
   let resumeTimer = 0;
+  // A drag or a zoom (OrbitControls starts on the wheel too) took the camera, and Fit has not given it back.
+  let userMoved = false;
   function resumeLater() {
     clearTimeout(resumeTimer);
-    if (!motion || disposed) return;
+    if (still || disposed || lost) return;
     resumeTimer = window.setTimeout(() => {
-      if (!motion || disposed || tween) return;
+      if (still || disposed || lost || tween || userMoved) return;
       controls.autoRotate = true;
       invalidate();
     }, RESUME_MS);
   }
   const onDbl = () => {
+    userMoved = false;
     controls.autoRotate = false;
     flyTo(views.front);
     resumeLater();
   };
+  // The camera stays where the person puts it: no turning after it, so the view isn't taken back a few seconds later.
   const onStart = () => {
+    userMoved = true;
     clearTimeout(resumeTimer);
     controls.autoRotate = false;
     tween = null;
     hoverAt = null;
     tip.hidden = true;
   };
-  const onEnd = () => resumeLater();
   const onChange = () => invalidate();
+
+  // ---- Pause and play. Pause holds the figure where it is, the pulses and the turn with it; Reduce motion turning on
+  // shows the still look. Play runs on from where it held, turning again only if the person hasn't moved the camera
+  // since the last Fit.
+  function setStill(next: boolean, toStillLook: boolean) {
+    paused = next;
+    const was = still;
+    still = paused || software;
+    if (still) {
+      clearTimeout(resumeTimer);
+      controls.autoRotate = false;
+      // The turn stops where it is, rather than coasting on for a second or two under the damping.
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = true;
+      if (toStillLook) {
+        uPulse.value = 0;
+        uMotion.value = 0;
+      }
+    } else if (was) {
+      uPulse.value = 1;
+      uMotion.value = 1;
+      last = 0;
+      controls.autoRotate = !userMoved;
+    }
+    o.onMotion?.({ paused, canPlay: !software });
+    invalidate();
+  }
 
   // ---- The loop: render on demand, and keep going only while something moves. Pulses alone run at 30 fps.
   let raf = 0;
@@ -1059,66 +1124,134 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   let inFrame = false;
   let frames = 0;
   let disposed = false;
-  let still = false;
-  const t0 = performance.now();
-  const q = { level: 0, sum: 0, n: 0, since: 0, avg: 0 };
+  /** Seconds of motion played: the pulses' clock, which stands while the figure is still. */
+  let clock = 0;
+  // Adaptive quality, judged over each 2 s of running frames by their intervals and the main thread's work in them.
+  // Frames slow and uneven, or the main thread full, step the quality down. Frames slow but as steady as a clock, with
+  // the main thread mostly idle, are a cadence: a browser's cap (Safari's Low Power Mode and Chrome's Energy Saver hold
+  // pages to 30 fps) or a GPU that just misses each refresh. One step down tells them apart: if the frames come no
+  // faster, it was a cap, so the step is taken back and that cadence left alone. After sustained good frames (fast, or
+  // steady at the cadence with room to spare) the quality steps back up, waiting twice as long whenever a step up had
+  // to be taken back. The same judge as the Galaxy view's (galaxy/scene.ts).
+  const WINDOW_MS = 2000;
+  const q = {
+    level: 0,
+    since: 0,
+    gaps: [] as number[],
+    work: 0,
+    avg: 0,
+    windows: 0,
+    /** A cadence (ms) found to be a cap, not the scene's doing. */
+    cap: 0,
+    /** A step down taken to test a steady cadence: the level it came from, and the cadence. */
+    probe: null as { from: number; cadence: number } | null,
+    good: 0,
+    /** Good windows wanted before a step up, and the window of the last one. */
+    upAfter: 5,
+    upAt: -1,
+  };
   function invalidate() {
     dirty = true;
-    if (!raf && !inFrame && visible && !disposed) raf = requestAnimationFrame(frame);
+    if (!raf && !inFrame && visible && !disposed && !lost) raf = requestAnimationFrame(frame);
   }
   function render(now: number) {
-    uTime.value = (now - t0) / 1000;
+    uTime.value = clock;
     renderer.render(scene, camera);
     updateLabels();
     if (hoverAt) updateHover();
     lastRender = now;
     frames++;
   }
-  function stepQuality() {
-    q.level += 1;
+  /** Sets the quality: 0 full; 1 without the nerves' halos and with the entries' glow fainter; 2 at one device pixel
+   * per CSS pixel; 3 at three quarters of that. */
+  function setQuality(level: number) {
+    q.level = Math.max(0, Math.min(3, level));
     const d = Math.min(window.devicePixelRatio || 1, 2);
-    if (q.level === 1) {
-      halos.visible = false;
-      uGlow.value = 0.45;
-    } else if (q.level === 2) dprScale = Math.min(1, 1 / d);
-    else if (q.level === 3) dprScale = 0.75 / d;
-    if (q.level === 2 || q.level === 3) layout();
+    halos.visible = q.level < 1;
+    uGlow.value = q.level >= 1 ? 0.45 : 1;
+    const scale = q.level >= 3 ? 0.75 / d : q.level >= 2 ? Math.min(1, 1 / d) : 1;
+    if (scale !== dprScale) {
+      dprScale = scale;
+      layout();
+    }
+    invalidate();
+  }
+  function judgeQuality() {
+    const gaps = q.gaps.sort((a, b) => a - b);
+    const n = gaps.length;
+    const med = gaps[Math.floor(n / 2)]!;
+    q.avg = gaps.reduce((k, x) => k + x, 0) / n;
+    const work = q.work / n;
+    const steady = gaps.filter((x) => Math.abs(x - med) <= 0.15 * med).length / n >= 0.85 && work < 0.5 * med;
+    const slow = med > 22;
+    q.windows++;
+    if (q.probe) {
+      // The window after a test step down: no faster means a cap, so the step is taken back.
+      const { from, cadence } = q.probe;
+      q.probe = null;
+      q.good = 0;
+      if (med > 0.8 * cadence) {
+        q.cap = cadence;
+        setQuality(from);
+      }
+      return;
+    }
+    const atCap = steady && q.cap > 0 && Math.abs(med - q.cap) <= 0.15 * q.cap;
+    if (slow && !atCap) {
+      q.good = 0;
+      if (q.level >= 3) return;
+      if (q.upAt >= 0 && q.windows - q.upAt <= 3) q.upAfter = Math.min(60, q.upAfter * 2);
+      if (steady) q.probe = { from: q.level, cadence: med };
+      setQuality(q.level + 1);
+      return;
+    }
+    if (q.level > 0 && (steady || work < 10)) {
+      if (++q.good >= q.upAfter) {
+        q.good = 0;
+        q.upAt = q.windows;
+        setQuality(q.level - 1);
+      }
+    } else q.good = 0;
   }
   const anyLight = () => !!light && (light.nerves.some((x) => x) || light.lobes.some((x) => x)) || sparkEntry !== null;
   function frame(now: number) {
     raf = 0;
+    if (lost || disposed) return;
     inFrame = true;
+    const began = performance.now();
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
     // A stall (building the figure for a new record, the tab coming back) is not the drawing's speed: leave it out.
-    if (last && ADAPTIVE && q.level < 3 && now - last < 250) {
+    const timing = last > 0 && ADAPTIVE && !still && now - last < 250;
+    if (timing) {
       if (!q.since) q.since = now;
-      q.sum += now - last;
-      q.n += 1;
-      if (now - q.since > 2000) {
-        q.avg = q.sum / q.n;
-        if (q.avg > 22) stepQuality();
-        q.sum = 0;
-        q.n = 0;
-        q.since = now;
-      }
+      q.gaps.push(now - last);
     }
     last = now;
+    if (!still) clock += dt;
     const moved = stepTween(now) || controls.update(dt);
-    const animating = motion;
-    if (moved || dirty || (animating && now - lastRender >= 32)) {
+    if (moved || dirty || (!still && now - lastRender >= 32)) {
       render(now);
       dirty = false;
+    }
+    if (timing) {
+      q.work += performance.now() - began;
+      if (now - q.since > WINDOW_MS && q.gaps.length >= 8) {
+        judgeQuality();
+        q.gaps = [];
+        q.work = 0;
+        q.since = now;
+      }
     }
     inFrame = false;
     if (!visible || disposed) {
       last = 0;
       return;
     }
-    if (moved || animating || controls.autoRotate || tween || dirty) raf = requestAnimationFrame(frame);
+    if (moved || !still || controls.autoRotate || tween || dirty) raf = requestAnimationFrame(frame);
     else {
       last = 0;
-      q.sum = 0;
-      q.n = 0;
+      q.gaps = [];
+      q.work = 0;
       q.since = 0;
     }
   }
@@ -1129,23 +1262,23 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       raf = 0;
     }
     last = 0;
-    q.sum = 0;
-    q.n = 0;
+    q.gaps = [];
+    q.work = 0;
     q.since = 0;
     if (visible) invalidate();
   };
-  const onMotion = () => {
-    motion = !motionQuery.matches && !still;
-    uPulse.value = motion ? 1 : 0;
-    uMotion.value = motion ? 1 : 0;
-    if (!motion) {
-      clearTimeout(resumeTimer);
-      controls.autoRotate = false;
-    } else resumeLater();
-    invalidate();
-  };
+  // Reduce motion turning on shows the still look; turning off plays on from it.
+  const onMotion = () => setStill(motionQuery.matches, true);
   const onLost = (ev: Event) => {
     ev.preventDefault();
+    lost = true;
+    clearTimeout(resumeTimer);
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    hoverAt = null;
+    tip.hidden = true;
+    // The labels go with the drawing they name; the view's card takes its place.
+    labelLayer.style.visibility = 'hidden';
     o.onLost();
   };
 
@@ -1156,7 +1289,6 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   canvas.addEventListener('dblclick', onDbl);
   canvas.addEventListener('webglcontextlost', onLost);
   controls.addEventListener('start', onStart);
-  controls.addEventListener('end', onEnd);
   controls.addEventListener('change', onChange);
   document.addEventListener('visibilitychange', onVisibility);
   motionQuery.addEventListener('change', onMotion);
@@ -1166,14 +1298,18 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   q.since = performance.now();
   // A software renderer (SwiftShader or llvmpipe, where there is no graphics card to draw with, as in a virtual machine)
   // takes about a tenth of a second for each frame, and the page waits on every one. There the figure starts at the
-  // lowest quality: still, at a lower resolution, drawn only when something changes.
+  // lowest quality: still, at a lower resolution, drawn only when something changes, and it cannot play.
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
   const rendererName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown';
   if (ADAPTIVE && /swiftshader|llvmpipe|softpipe|software/i.test(rendererName)) {
-    while (q.level < 3) stepQuality();
+    setQuality(3);
+    software = true;
     still = true;
-    onMotion();
+    uPulse.value = 0;
+    uMotion.value = 0;
+    controls.autoRotate = false;
   }
+  o.onMotion?.({ paused, canPlay: !software });
 
   // Each array counted once: the model's halos are its tubes, and its brain's reference points are its positions.
   const geometries = [...new Set([fig.brain, tubeGeo, haloGeo, eg, fg])];
@@ -1187,12 +1323,14 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   const api: NeuralScene = {
     setModel(m) {
       model = m;
+      tipFor = -1;
       buildLabels();
       sparkNerve = sparkEntry !== null ? (m.nerveOf.get(sparkEntry) ?? -1) : -1;
       applyLight();
     },
     setLight(ids) {
       litIds = ids && ids.size ? ids : null;
+      tipFor = -1;
       applyLight();
     },
     setSpark(entry) {
@@ -1214,6 +1352,9 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       invalidate();
     },
     faceFront: onDbl,
+    setPaused(p) {
+      if (p !== paused) setStill(p, false);
+    },
     setView(name) {
       clearTimeout(resumeTimer);
       controls.autoRotate = false;
@@ -1221,7 +1362,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       controls.target.copy(TARGET);
       placeCamera(views[name] ?? views.front, fitDist);
       controls.update(0);
-      render(performance.now());
+      if (!lost) render(performance.now());
     },
     turntable(seconds = 7, degrees = 360) {
       clearTimeout(resumeTimer);
@@ -1232,7 +1373,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       });
     },
     stats() {
-      render(performance.now());
+      if (!lost) render(performance.now());
       const info = renderer.info;
       return {
         figure: fig.kind,
@@ -1247,6 +1388,12 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
         frameMsAvg: q.avg,
         frames,
         renderer: rendererName,
+        paused,
+        still,
+        seconds: clock,
+        turning: controls.autoRotate,
+        framing: !userMoved,
+        distance: camera.position.distanceTo(TARGET),
       };
     },
     dispose() {
@@ -1264,7 +1411,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       motionQuery.removeEventListener('change', onMotion);
       resize.disconnect();
       controls.removeEventListener('start', onStart);
-      controls.removeEventListener('end', onEnd);
+      controls.removeEventListener('change', onChange);
       controls.dispose();
       // The figure's geometry stays in memory for the next time the view opens; its GPU copies go with the renderer.
       for (const g of geometries) g.dispose();
@@ -1274,6 +1421,6 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       if (window.skeinwiseNeural?.setView === api.setView) delete window.skeinwiseNeural;
     },
   };
-  window.skeinwiseNeural = { ready: true, webgl: true, setView: api.setView, turntable: api.turntable, stats: api.stats };
+  window.skeinwiseNeural = { ready: true, webgl: true, setView: api.setView, turntable: api.turntable, stats: api.stats, setPaused: api.setPaused };
   return api;
 }

@@ -111,8 +111,9 @@ the Graph.
 
 The record as a nervous system in glass, in the app's theme: the glass panels and the figure take the theme's colours
 and change with it.
-Its controls are the Graph's, in the same places: the View switch at the top left, and at the top right the search
-and **Fit** (F), which turns the figure to face front and frames it.
+Its controls are the Graph's, in the same places: the View switch at the top left, and at the top right the search,
+**Fit** (F), which turns the figure to face front and frames it, and **Pause** (P), which holds the motion where it
+is, the turning included, and pressed again plays it on, as in the Galaxy view.
 It is drawn in 3D. The figure is the nervous system of [Z-Anatomy](https://www.z-anatomy.com), adapted (parts
 removed, decimated, the cortex's gyri grouped into lobes, its nerves matched to the view's 30) and loaded as one file
 of about 0.75 MB, `models/nervous-system.glb.gz`, when the view first opens; the record itself is the only other thing
@@ -132,10 +133,17 @@ the address asks for that one.
   open it.
 - **Moving.** Drag to turn, scroll to zoom, double-click to face front, click a point to open it; hover names it. The
   Z-Anatomy figure is drawn at true scale, so its brain is small at first: the wheel zooms toward the pointer, and
-  **Fit** or a double-click brings the whole body back. The figure turns slowly. Pulses run out from the brain along every nerve and fainter ones run back in, entries flash as
-  a pulse passes, waves of light cross the cortex and the lobes breathe; all of it is quieter while something is lit.
-  A touch stops the turning, which starts again a few seconds later. It holds still when the system asks for less
-  motion, when the browser draws without a graphics card, or when the tab is hidden.
+  **Fit** or a double-click brings the whole body back. Pulses run out from the brain along every nerve and fainter
+  ones run back in, entries flash as a pulse passes, waves of light cross the cortex and the lobes breathe; all of it
+  is quieter while something is lit. The figure turns slowly until a drag or a zoom; from then the camera stays where
+  it was put, and only Fit (or a double-click) hands it back, the figure turning again a few seconds later.
+- **Still when asked.** When the system asks for less motion the figure starts paused and standing still, and Pause
+  plays it if asked. It stands still when the browser draws without a graphics card (there Pause can't play it), and
+  it pauses while the tab is hidden. When frames come slowly it steps down in turn: no halos and a dimmer glow, then
+  fewer pixels; it steps back up once the frames have room again, and a browser that caps the frame rate (Low Power
+  Mode, Energy Saver) doesn't count as slow.
+- **A lost graphics context** (the card reset, or the browser took the context for another tab) stops the drawing
+  and shows a card that offers the Graph.
 - **Reduce transparency** (macOS Accessibility, Display) makes every panel solid. A browser without WebGL2 shows a
   card that offers the Graph.
 - **Credit.** While the Z-Anatomy figure is drawn, the legend ends with its credit, as its licence (CC BY-SA 4.0)

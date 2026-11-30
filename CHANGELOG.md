@@ -5,6 +5,29 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's note
 
 ## [Unreleased]
 
+The Neural view gets the fixes the Galaxy view had in 1.4.0.
+
+### Added
+
+- **Pause in the Neural view.** **Pause** (P) sits beside Fit, as in the Galaxy view: a toggle with a pressed state
+  that holds the motion where it is, the turning included, and pressed again plays it on from there. With Reduce motion
+  on, the figure starts paused and standing still, and Pause plays it if asked. A browser drawing without a graphics
+  card stays still, and there Pause can't play it.
+
+### Changed
+
+- **The Neural view's camera stays where it was put.** After a drag or a zoom the figure no longer starts turning again
+  a few seconds later: it stays as it was left until Fit or a double-click hands the camera back.
+- **The Neural view's quality steps back up.** On a slow machine the quality still steps down (no halos and a dimmer
+  glow, then fewer pixels), and now steps back up once the frames have room again. A browser holding pages to 30
+  frames a second (Low Power Mode, Energy Saver) no longer counts as slow.
+
+### Fixed
+
+- **A lost graphics context stops the Neural view's drawing.** Behind the card that offers the Graph, nothing is drawn
+  or moved any more, and the labels and the hover tip go with the figure.
+- **The Neural view's hover tip** is written only when the point or nerve under the pointer changes, not on every frame.
+
 ## [1.4.0] - 2026-11-29
 
 The Galaxy view: the record as two galaxies of stars that collide and merge around their black holes. And the Neural
