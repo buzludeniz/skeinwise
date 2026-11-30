@@ -1,49 +1,13 @@
 /*
- * The Neural view in Graphite: dark grey glass over a near-black ground, one teal accent. Graphite is the view's own
- * look for now (the whole app taking it is the proposal's step 2), so it is scoped here: the view redefines the app's
- * tokens for everything inside it, and adds its own for the figure (read by neural/scene.ts from the stage) and the
- * glass. Text colours meet WCAG AA on the ground and on the panels; the mock-up's faintest grey (#6f747d) did not, so
- * the faint text here is #8d929b.
+ * The Neural view: glass panels over the figure, in the app's theme. The view's own tokens (--g-* for the glass, and
+ * the figure's colours, read by neural/scene.ts from the stage) are set on the view from neuralVars in themes.ts, so
+ * the figure and its panels follow the theme chosen in Settings. Text colours meet WCAG AA on the ground and on the
+ * panels in every theme.
  */
 
 .neural-view {
-  color-scheme: dark;
-  /* The app's tokens, in Graphite. */
-  --ground: #131417;
-  --ground-soft: rgba(255, 255, 255, 0.06);
-  --panel: #1c1d21;
-  --raised: #2a2c32;
-  --line: rgba(255, 255, 255, 0.12);
-  --ink: #eceef1;
-  --ink-soft: #a2a7b0;
-  --accent: #62bccc;
-  --on-accent: #0b1215;
-  --accent-wash: #27353b;
-  --hover: rgba(255, 255, 255, 0.1);
-
-  /* The view's own. */
-  --g-faint: #8d929b;
-  --g-accent-text: #82cfdc;
-  --g-bar: rgba(24, 25, 29, 0.66);
-  --g-glass: rgba(34, 36, 41, 0.5);
-  --g-solid: #1f2125;
-  --g-edge: rgba(255, 255, 255, 0.1);
-  --g-hl: rgba(255, 255, 255, 0.08);
-  --g-sel: rgba(255, 255, 255, 0.08);
-  --g-seg: rgba(255, 255, 255, 0.16);
-  --g-mark: rgba(98, 188, 204, 0.24);
-
-  /* The figure's colours, which the scene reads from the stage. */
-  --content: #131417;
-  --nerve: #30353e;
-  --nerve2: #474e5a;
-  --brain: #1a1c21;
-  --brainEdge: #3b414b;
-  --gyri: #343a44;
-  --point: #59616e;
-  --pulse: #eafcff;
-  --spark: #eafcff;
-
+  /* The view's own colours (the glass, and the figure, which the scene reads from the stage) come from the app's
+     theme: NeuralView sets them on itself from neuralVars in themes.ts. */
   overflow: hidden;
   background: var(--ground);
   color: var(--ink);

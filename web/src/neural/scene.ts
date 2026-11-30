@@ -4,8 +4,11 @@
 // where the new-entry spark lands all come from the app and change while the view is open.
 //
 // Colours are the view's CSS variables, passed straight to the shaders: no sRGB/linear conversion anywhere, so the
-// glass blends exactly as the panels' CSS does. Rendering is on demand; the pulses alone run at about 30 fps, and on
-// a slow machine the quality steps down (?adaptive=0 turns that off).
+// glass blends exactly as the panels' CSS does, and they follow the app's theme (restyle reads them again). The figure
+// turns slowly and light travels out along every nerve, brighter along what is lit; a touch stops the turning, which
+// starts again after a few seconds left alone. With Reduce motion on, or on a software renderer, it stands still.
+// The pulses alone run at about 30 fps, and on a slow machine the quality steps down (?adaptive=0 turns that off);
+// stepping down never stops the motion.
 
 import {
   AdditiveBlending,
@@ -105,7 +108,7 @@ const haloVertex = /* glsl */ `
   }`;
 
 const PULSE_GLSL = /* glsl */ `
-  uniform float uTime, uPulse;
+  uniform float uTime, uPulse, uIdle;
   float pulseAt(float path) {
     float ph = fract((path - uTime * 0.5) / 0.9);
     return exp(-pow((ph - 0.5) * 0.9 / 0.06, 2.0)) * uPulse;
@@ -118,10 +121,12 @@ const tubeFragment = /* glsl */ `
   void main() {
     vec3 n = normalize(vN), v = normalize(vV);
     vec3 base = mix(uNerve, uNerve2, vTone);
-    float lit = step(0.5, vLit), p = pulseAt(vPath) * lit;
+    float lit = step(0.5, vLit), wave = pulseAt(vPath), p = wave * lit;
     base = mix(base, uAccent, lit);
     float diff = 0.74 + 0.26 * max(dot(n, normalize(vec3(-0.35, 0.75, 0.55))), 0.0);
     vec3 col = base * diff + lit * uAccent * 0.12 * pow(1.0 - abs(dot(n, v)), 2.0);
+    // Unlit nerves carry the same travelling light, fainter and in the accent, so the figure is never still.
+    col = mix(col, uAccent, wave * uIdle * (1.0 - lit));
     gl_FragColor = vec4(mix(col, uPulseCol, p), 1.0);
   }`;
 
@@ -269,11 +274,20 @@ export interface NeuralScene {
   /** Space the panels take at the top and right, so the figure centres in what is left. */
   setInsets(top: number, right: number): void;
   setView(name: 'front' | 'side' | 'back'): void;
+  /** Reads the figure's colours from the stage again, after the app's theme changed. */
+  restyle(): void;
   turntable(seconds?: number, degrees?: number): Promise<void>;
   stats(): NeuralStats;
   dispose(): void;
 }
 
+/** How strongly the travelling light shows on unlit nerves: with nothing lit, on a dark theme and on a light one
+ * (where the accent stands out less against pale nerves), and with something lit. */
+const IDLE = 0.55;
+const IDLE_LIGHT = 0.9;
+const IDLE_LIT = 0.18;
+/** How long the figure is left alone before it turns again. */
+const RESUME_MS = 6000;
 const VIEWS = { front: { az: -32, el: 14 }, side: { az: 90, el: 10 }, back: { az: 158, el: 28 } };
 const FOV = 28;
 const FIT_H = 5.35;
@@ -331,14 +345,15 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   const gl = renderer.getContext();
   const maxPoint = (gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as Float32Array | null)?.[1] || 64;
 
+  // The theme's colours are shared by the materials below, so restyle() changes them in place.
   const theme = readTheme(stage);
-  const dark = theme.dark;
-  renderer.setClearColor(theme.content, 1);
   const fig = getFigure();
   const scene = new Scene();
   const uDpr = { value: 1 };
   const uTime = { value: 0 };
   const uPulse = { value: motion ? 1 : 0 };
+  const uIdle = { value: IDLE };
+  let quiet = false; // something is lit, so the travelling light on the rest is fainter
   const uGlow = { value: 1 };
   const uMotion = { value: motion ? 1 : 0 };
   const uProj = { value: 1 };
@@ -356,17 +371,17 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       side,
       uniforms: {
         uBrain: { value: theme.brain },
-        uEdge: { value: dark ? theme.brainEdge.clone().lerp(white, 0.08) : theme.brainEdge },
+        uEdge: { value: new Color() },
         uGyri: { value: theme.gyri },
         uMajor: { value: theme.nerve2 },
         uAccent: { value: theme.accent },
-        uHi: { value: dark ? new Color().setRGB(0.55, 0.6, 0.66, LinearSRGBColorSpace) : white },
+        uHi: { value: new Color() },
         uLit,
         uLitCbl,
         uFace: { value: face },
-        uBody: { value: dark ? 0.12 : 0.2 },
-        uRim: { value: dark ? 0.62 : 0.55 },
-        uLine: { value: dark ? 0.75 : 0.65 },
+        uBody: { value: 0 },
+        uRim: { value: 0 },
+        uLine: { value: 0 },
         uDpr,
       },
     });
@@ -384,6 +399,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     uPulseCol: { value: theme.pulse },
     uTime,
     uPulse,
+    uIdle,
     uGlow,
   };
   const tubes = new Mesh(tubeGeo, new ShaderMaterial({ vertexShader: tubeVertex, fragmentShader: tubeFragment, uniforms: tubeUniforms }));
@@ -395,7 +411,6 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       uniforms: tubeUniforms,
       transparent: true,
       depthWrite: false,
-      blending: dark ? AdditiveBlending : NormalBlending,
     }),
   );
   halos.renderOrder = 3;
@@ -472,7 +487,6 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       fragmentShader: fxFragment,
       transparent: true,
       depthWrite: false,
-      blending: dark ? AdditiveBlending : NormalBlending,
       uniforms: { uDpr, uProj, uMaxPoint: { value: maxPoint }, uAccent: { value: theme.accent }, uSpark: { value: theme.spark }, uTime, uMotion, uGlow },
     }),
   );
@@ -480,6 +494,31 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   fx.frustumCulled = false;
   entries.frustumCulled = false;
   scene.add(tubes, entries, halos, fx, glassBack, glassFront);
+
+  // The parts of the look that differ between a dark theme and a light one.
+  function styleTheme() {
+    const dark = theme.dark;
+    renderer.setClearColor(theme.content, 1);
+    for (const m of [glassBack, glassFront]) {
+      const u = (m.material as ShaderMaterial).uniforms;
+      (u.uEdge!.value as Color).copy(theme.brainEdge);
+      if (dark) (u.uEdge!.value as Color).lerp(white, 0.08);
+      (u.uHi!.value as Color).copy(dark ? new Color().setRGB(0.55, 0.6, 0.66, LinearSRGBColorSpace) : white);
+      u.uBody!.value = dark ? 0.12 : 0.2;
+      u.uRim!.value = dark ? 0.62 : 0.55;
+      u.uLine!.value = dark ? 0.75 : 0.65;
+    }
+    for (const m of [halos, fx]) {
+      const mat = m.material as ShaderMaterial;
+      mat.blending = dark ? AdditiveBlending : NormalBlending;
+      mat.needsUpdate = true;
+    }
+    setIdle();
+  }
+  function setIdle() {
+    uIdle.value = quiet ? IDLE_LIT : theme.dark ? IDLE : IDLE_LIGHT;
+  }
+  styleTheme();
 
   // What each tube vertex belongs to, to light it.
   const tubeGroup = Int16Array.from(fig.tubes.group);
@@ -501,7 +540,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   controls.minPolarAngle = 0.24 * Math.PI;
   controls.maxPolarAngle = 0.6 * Math.PI;
   controls.autoRotate = motion;
-  controls.autoRotateSpeed = 0.45;
+  controls.autoRotateSpeed = 0.8; // a turn in about 75 seconds
   const placeCamera = (view: { az: number; el: number }, dist: number) => {
     camera.position.setFromSpherical(new Spherical(dist, ((90 - view.el) * Math.PI) / 180, (view.az * Math.PI) / 180)).add(TARGET);
     camera.lookAt(TARGET);
@@ -759,6 +798,9 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       }
     }
     for (const a of [aSize, aCore, aHalo, aMix, aAlpha]) a.needsUpdate = true;
+    // With something lit, the rest of the figure quietens so the lit nerves stand out.
+    quiet = anyLight();
+    setIdle();
     placeSpark();
     styleLabels();
     invalidate();
@@ -869,16 +911,30 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     }
     return true;
   }
+  // A touch stops the turning; it starts again once the figure has been left alone for a while.
+  let resumeTimer = 0;
+  function resumeLater() {
+    clearTimeout(resumeTimer);
+    if (!motion || disposed) return;
+    resumeTimer = window.setTimeout(() => {
+      if (!motion || disposed || tween) return;
+      controls.autoRotate = true;
+      invalidate();
+    }, RESUME_MS);
+  }
   const onDbl = () => {
     controls.autoRotate = false;
     flyTo(VIEWS.front);
+    resumeLater();
   };
   const onStart = () => {
+    clearTimeout(resumeTimer);
     controls.autoRotate = false;
     tween = null;
     hoverAt = null;
     tip.hidden = true;
   };
+  const onEnd = () => resumeLater();
   const onChange = () => invalidate();
 
   // ---- The loop: render on demand, and keep going only while something moves. Pulses alone run at 30 fps.
@@ -890,6 +946,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   let inFrame = false;
   let frames = 0;
   let disposed = false;
+  let still = false;
   const t0 = performance.now();
   const q = { level: 0, sum: 0, n: 0, since: 0, avg: 0 };
   function invalidate() {
@@ -912,12 +969,6 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       uGlow.value = 0.45;
     } else if (q.level === 2) dprScale = Math.min(1, 1 / d);
     else if (q.level === 3) dprScale = 0.75 / d;
-    else if (q.level === 4) {
-      controls.autoRotate = false;
-      motion = false;
-      uPulse.value = 0;
-      uMotion.value = 0;
-    }
     if (q.level === 2 || q.level === 3) layout();
   }
   const anyLight = () => !!light && (light.nerves.some((x) => x) || light.lobes.some((x) => x)) || sparkEntry !== null;
@@ -925,7 +976,8 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     raf = 0;
     inFrame = true;
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
-    if (last && ADAPTIVE && q.level < 4) {
+    // A stall (building the figure for a new record, the tab coming back) is not the drawing's speed: leave it out.
+    if (last && ADAPTIVE && q.level < 3 && now - last < 250) {
       if (!q.since) q.since = now;
       q.sum += now - last;
       q.n += 1;
@@ -939,7 +991,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     }
     last = now;
     const moved = stepTween(now) || controls.update(dt);
-    const animating = motion && anyLight();
+    const animating = motion;
     if (moved || dirty || (animating && now - lastRender >= 32)) {
       render(now);
       dirty = false;
@@ -970,10 +1022,13 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     if (visible) invalidate();
   };
   const onMotion = () => {
-    motion = !motionQuery.matches && q.level < 4;
+    motion = !motionQuery.matches && !still;
     uPulse.value = motion ? 1 : 0;
     uMotion.value = motion ? 1 : 0;
-    if (!motion) controls.autoRotate = false;
+    if (!motion) {
+      clearTimeout(resumeTimer);
+      controls.autoRotate = false;
+    } else resumeLater();
     invalidate();
   };
   const onLost = (ev: Event) => {
@@ -988,6 +1043,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   canvas.addEventListener('dblclick', onDbl);
   canvas.addEventListener('webglcontextlost', onLost);
   controls.addEventListener('start', onStart);
+  controls.addEventListener('end', onEnd);
   controls.addEventListener('change', onChange);
   document.addEventListener('visibilitychange', onVisibility);
   motionQuery.addEventListener('change', onMotion);
@@ -1000,7 +1056,11 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   // lowest quality: still, at a lower resolution, drawn only when something changes.
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
   const rendererName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown';
-  if (ADAPTIVE && /swiftshader|llvmpipe|softpipe|software/i.test(rendererName)) while (q.level < 4) stepQuality();
+  if (ADAPTIVE && /swiftshader|llvmpipe|softpipe|software/i.test(rendererName)) {
+    while (q.level < 3) stepQuality();
+    still = true;
+    onMotion();
+  }
 
   const geometryBytes = [fig.brain, tubeGeo, haloGeo, eg, fg].reduce((sum, g) => {
     let b = g.index ? g.index.array.byteLength : 0;
@@ -1030,7 +1090,15 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       insetRight = right;
       layout();
     },
+    restyle() {
+      const next = readTheme(stage);
+      for (const k of THEME_KEYS) theme[k].copy(next[k]);
+      theme.dark = next.dark;
+      styleTheme();
+      invalidate();
+    },
     setView(name) {
+      clearTimeout(resumeTimer);
       controls.autoRotate = false;
       tween = null;
       placeCamera(VIEWS[name] ?? VIEWS.front, fitDist);
@@ -1038,6 +1106,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       render(performance.now());
     },
     turntable(seconds = 7, degrees = 360) {
+      clearTimeout(resumeTimer);
       controls.autoRotate = false;
       return new Promise<void>((resolve) => {
         tween = { t0: performance.now(), ms: seconds * 1000, from: curSpherical(), dTheta: (degrees * Math.PI) / 180, dPhi: 0, dR: 0, linear: true, done: resolve };
@@ -1063,6 +1132,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     },
     dispose() {
       disposed = true;
+      clearTimeout(resumeTimer);
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
       canvas.removeEventListener('pointermove', onMove);
@@ -1074,6 +1144,8 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       document.removeEventListener('visibilitychange', onVisibility);
       motionQuery.removeEventListener('change', onMotion);
       resize.disconnect();
+      controls.removeEventListener('start', onStart);
+      controls.removeEventListener('end', onEnd);
       controls.dispose();
       // The figure's geometry stays in memory for the next time the view opens; its GPU copies go with the renderer.
       for (const g of [fig.brain, tubeGeo, haloGeo, eg, fg]) g.dispose();

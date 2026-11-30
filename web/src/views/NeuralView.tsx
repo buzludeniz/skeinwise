@@ -1,4 +1,4 @@
-// The Neural view: the record as a nervous system you can turn and zoom, in the Graphite look. Lobes are areas (the
+// The Neural view: the record as a nervous system you can turn and zoom, in the app's theme. Lobes are areas (the
 // biggest folders), nerves are hubs, points along a nerve are entries. A search lights its nerves, the lobes of their
 // areas and the cord between them, and the inspector lists the matches; a new entry lands as a spark. The 3D scene
 // (neural/scene.ts, with three.js) loads on first use. The Graph, one switch away, keeps every layout of the map.
@@ -14,6 +14,7 @@ import type { NeuralScene } from '../neural/scene.ts';
 import '../neural/neural.css';
 import { ADD_STEP } from '../nextStep.ts';
 import { setState, useApp } from '../store.ts';
+import { neuralVars, theme } from '../themes.ts';
 import type { BrainData, Hit } from '../types.ts';
 import { Button, Empty, Segmented } from '../ui/common.tsx';
 import { BRAIN_MODES } from './BrainView.tsx';
@@ -52,6 +53,9 @@ export function NeuralView() {
   const spark = useApp((s) => s.spark);
   const compact = useApp((s) => s.compact);
   const clip = useApp((s) => s.clip);
+  // The view's glass and figure take the app's theme; the scene reads the figure's colours again when it changes.
+  const themeKey = useApp((s) => s.config?.appearance.theme ?? 'dusk');
+  const looks = useMemo(() => neuralVars(theme(themeKey)), [themeKey]);
   const model = useMemo(() => (brain ? buildNeuralModel(brain) : null), [brain]);
   useSparkOnNewEntries(brain);
 
@@ -99,6 +103,9 @@ export function NeuralView() {
     if (scene && model) scene.setModel(model);
   }, [scene, model]);
   useEffect(() => {
+    scene?.restyle();
+  }, [scene, looks]);
+  useEffect(() => {
     scene?.setLight(lit?.ids ?? null);
   }, [scene, lit, model]);
   useEffect(() => {
@@ -136,7 +143,7 @@ export function NeuralView() {
   const sparked = spark !== null && brain ? brain.points.find((p) => p[0] === spark) : undefined;
 
   return (
-    <section class={`view neural-view${compact ? ' compact' : ''}`} aria-label="Brain, Neural view" ref={root}>
+    <section class={`view neural-view${compact ? ' compact' : ''}`} aria-label="Brain, Neural view" ref={root} style={looks}>
       <div class="neural-stage" ref={stage}>
         <canvas
           ref={canvas}

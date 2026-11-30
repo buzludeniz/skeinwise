@@ -5,6 +5,21 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's note
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-11-29
+
+The Neural view takes the app's theme, and moves.
+
+### Fixed
+
+- **The Neural view follows the app's theme.** It was always drawn in Graphite. Now its glass panels and the figure
+  take the chosen theme's colours, light themes included, and change with the theme at once.
+- **The Neural view moves.** Light travels along every nerve, not only the lit ones, so the figure is never still; with
+  something lit, the rest goes quieter so the lit nerves stand out. It turns a little faster (once in about 75 seconds),
+  and after you drag or zoom it starts turning again about 6 seconds later, where before it stopped for good.
+- **A slow first load no longer freezes the figure.** Stepping down quality leaves out stalls (a frame of a quarter
+  second or more) and no longer reaches a level that stops all motion. Reduce motion, and a browser drawing without a
+  graphics card, still hold the figure still.
+
 ## [1.3.0] - 2026-11-29
 
 The Brain as a glass nervous system: the Neural view, in the Graphite look.
