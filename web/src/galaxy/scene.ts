@@ -383,13 +383,15 @@ export interface GalaxyScene {
   restyle(): void;
   /** Runs the current cycle on to this many seconds in (for screenshots and tests). */
   seek(seconds: number): void;
+  /** Each star in view as [entry, x, y], in CSS pixels on the canvas (for tests). */
+  onScreen(): [number, number, number][];
   stats(): GalaxyStats;
   dispose(): void;
 }
 
 declare global {
   interface Window {
-    skeinwiseGalaxy?: { ready: boolean; webgl: boolean } & Partial<Pick<GalaxyScene, 'stats' | 'seek' | 'fit'>>;
+    skeinwiseGalaxy?: { ready: boolean; webgl: boolean } & Partial<Pick<GalaxyScene, 'stats' | 'seek' | 'fit' | 'onScreen'>>;
   }
 }
 
@@ -1351,6 +1353,17 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
       if (!userMoved && !tween) frameNow();
       render(performance.now());
     },
+    onScreen() {
+      const out: [number, number, number][] = [];
+      if (!sim || !model) return out;
+      camera.updateMatrixWorld();
+      vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      for (let i = 0; i < sim.n; i++) {
+        const p = toScreen(sim.pos[i * 3]!, sim.pos[i * 3 + 1]!, sim.pos[i * 3 + 2]!);
+        if (p && p[0] >= 0 && p[0] <= W && p[1] >= 0 && p[1] <= H) out.push([model.ids[i]!, p[0], p[1]]);
+      }
+      return out;
+    },
     stats() {
       render(performance.now());
       const info = renderer.info;
@@ -1360,7 +1373,7 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
         pixelRatio: renderer.getPixelRatio(),
         quality: q.level,
         frameMsAvg: q.avg,
-        physicsMs: physics.avg,
+        physicsMs: physics.n ? physics.sum / physics.n : physics.avg,
         frames,
         renderer: rendererName,
         cycle,
@@ -1413,6 +1426,6 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
       layout();
     }
   }
-  window.skeinwiseGalaxy = { ready: true, webgl: true, stats: api.stats, seek: api.seek, fit: api.fit };
+  window.skeinwiseGalaxy = { ready: true, webgl: true, stats: api.stats, seek: api.seek, fit: api.fit, onScreen: api.onScreen };
   return api;
 }
