@@ -4,7 +4,7 @@
 // (neural/scene.ts, with three.js) loads on first use. The Graph, one switch away, keeps every layout of the map.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Plus, Search, X } from 'lucide-preact';
+import { Focus, Plus, Search, X } from 'lucide-preact';
 import { clearLight, go, light, message, openEntry, setBrainMode, toast } from '../actions.ts';
 import { api, qs } from '../api.ts';
 import { KIND_NAMES } from '../brain/parts.ts';
@@ -64,7 +64,8 @@ export function NeuralView() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<SVGSVGElement>(null);
   const tip = useRef<HTMLDivElement>(null);
-  const bar = useRef<HTMLElement>(null);
+  const tools = useRef<HTMLDivElement>(null);
+  const views = useRef<HTMLDivElement>(null);
   const insp = useRef<HTMLElement>(null);
   const [scene, setScene] = useState<NeuralScene | null>(null);
   const [failed, setFailed] = useState<'webgl' | 'load' | 'lost' | null>(null);
@@ -112,27 +113,32 @@ export function NeuralView() {
     scene?.setSpark(spark);
   }, [scene, spark, model]);
 
-  // The figure centres in the space the toolbar and the inspector leave.
+  // The figure centres in the space the controls at the top and the inspector leave.
   useLayoutEffect(() => {
     if (!scene) return;
+    const bottom = (el: HTMLElement | null) => (el ? el.offsetTop + el.offsetHeight : 0);
     const measure = () => {
-      const top = bar.current ? bar.current.offsetTop + bar.current.offsetHeight : 0;
+      const top = Math.max(bottom(tools.current), bottom(views.current));
       const right = !compact && insp.current ? insp.current.offsetWidth + 16 : 0;
       scene.setInsets(top, right);
     };
     measure();
     const ro = new ResizeObserver(measure);
-    if (bar.current) ro.observe(bar.current);
+    if (tools.current) ro.observe(tools.current);
+    if (views.current) ro.observe(views.current);
     if (insp.current) ro.observe(insp.current);
     return () => ro.disconnect();
   }, [scene, lit, compact]);
 
-  // Esc puts the lit points back, as in the Graph.
+  // As in the Graph: Esc puts the lit points back, and F frames the figure (facing front, here).
+  const keyScene = useRef(scene);
+  keyScene.current = scene;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || document.querySelector('.side-panel, .modal-open')) return;
+      if (document.querySelector('.side-panel, .modal-open')) return;
       if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return;
-      clearLight();
+      if (e.key === 'Escape') clearLight();
+      else if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) keyScene.current?.faceFront();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -159,21 +165,23 @@ export function NeuralView() {
         </div>
       </div>
 
-      <header class="neural-bar glass" ref={bar} data-neural-panel>
-        <div class="neural-title">
-          <h1>Neural</h1>
-          {brain && model && (
-            <p>
-              {plural(brain.total ?? brain.points.length, 'entry', 'entries')} in {plural(shownAreas, 'area')}
-            </p>
-          )}
+      <h1 class="sr-only">Neural</h1>
+      {/* The Graph's controls, in the Graph's places (BrainView): the View switch at the top left, and search and Fit at
+          the top right. On a phone the switch sits above the search, as there. */}
+      {!compact && (
+        <div class="brain-layouts" ref={views}>
+          <Segmented label="View" options={BRAIN_MODES} value="neural" onChange={setBrainMode} />
         </div>
-        <Segmented label="View" options={BRAIN_MODES} value="neural" onChange={setBrainMode} />
-        <NeuralSearch />
-        <Button icon={Plus} kind="primary" aria-label="Add to the record" title="Add to the record" onClick={() => go('add')}>
-          {compact ? undefined : 'Add'}
-        </Button>
-      </header>
+      )}
+      <div class="brain-top" ref={tools}>
+        {compact && <Segmented label="View" options={BRAIN_MODES} value="neural" onChange={setBrainMode} />}
+        <div class="brain-tools" data-neural-panel>
+          <NeuralSearch />
+          <Button icon={Focus} kind="quiet" title="Frame the whole figure, facing front (F)" onClick={() => scene?.faceFront()}>
+            {compact ? undefined : 'Fit'}
+          </Button>
+        </div>
+      </div>
 
       {failed && (
         <div class="neural-fallback glass">
@@ -211,6 +219,7 @@ export function NeuralView() {
         {sparked && brain && model && !clip && <SparkNote point={sparked} brain={brain} model={model} />}
         {model && !empty && !compact && (
           <p class="neural-legend glass" data-neural-panel>
+            {brain && `${plural(brain.total ?? brain.points.length, 'entry', 'entries')} in ${plural(shownAreas, 'area')}. `}
             {model.kind === 'hub' ? 'Lobes are areas, nerves are hubs' : model.kind === 'project' ? 'Lobes are areas, nerves are projects' : 'Lobes are areas, nerves are sources'}
             , points are entries. Drag to turn, scroll to zoom, double-click to face front.
             {model.hiddenGroups > 0 && ` ${plural(model.hiddenGroups, 'smaller group')} are in the Graph.`}
@@ -301,7 +310,7 @@ function NeuralSearch() {
     }, 180);
   };
   return (
-    <label class="neural-search">
+    <label class="brain-search">
       <Search size={15} aria-hidden="true" />
       <span class="sr-only">Light up matching entries</span>
       <input

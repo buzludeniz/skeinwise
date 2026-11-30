@@ -7,15 +7,21 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's note
 
 ## [1.3.1] - 2026-11-29
 
-The Neural view takes the app's theme, and moves.
+The Neural view takes the app's theme and the Graph's controls, and moves.
 
 ### Fixed
 
 - **The Neural view follows the app's theme.** It was always drawn in Graphite. Now its glass panels and the figure
   take the chosen theme's colours, light themes included, and change with the theme at once.
-- **The Neural view moves.** Light travels along every nerve, not only the lit ones, so the figure is never still; with
-  something lit, the rest goes quieter so the lit nerves stand out. It turns a little faster (once in about 75 seconds),
-  and after you drag or zoom it starts turning again about 6 seconds later, where before it stopped for good.
+- **The Neural view's controls are the Graph's.** It had its own bar, switch and search, drawn in Graphite. Now the
+  View switch sits at the top left and the search and **Fit** at the top right, in the Graph's panels, so the two
+  halves of Brain look and work alike. Fit, or F, turns the figure to face front and frames it. Add stays in the
+  sidebar.
+- **The Neural view moves, and looks alive.** Pulses run out from the brain along every nerve, each a bright head with
+  a fading tail, and fainter ones run back in from the nerve ends. Entries flash as a pulse passes them, and now and
+  then on their own. Slow waves of light cross the cortex, and the lobes breathe. With something lit, the rest goes
+  quieter so the lit nerves stand out. It turns a little faster (once in about 75 seconds), and after you drag or zoom
+  it starts turning again about 6 seconds later, where before it stopped for good.
 - **A slow first load no longer freezes the figure.** Stepping down quality leaves out stalls (a frame of a quarter
   second or more) and no longer reaches a level that stops all motion. Reduce motion, and a browser drawing without a
   graphics card, still hold the figure still.

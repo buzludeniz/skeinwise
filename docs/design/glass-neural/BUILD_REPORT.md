@@ -1,7 +1,7 @@
 # Neural view in Graphite: build report
 
-> This describes 1.3.0 as built. Since 1.3.1 the view takes the app's theme instead of Graphite, and moves on its own;
-> see the CHANGELOG.
+> This describes 1.3.0 as built. Since 1.3.1 the view takes the app's theme instead of Graphite, uses the Graph's
+> switch, search and panels in place of its own toolbar, and moves on its own; see the CHANGELOG.
 
 Branch `v1/neural-3d-graphite`, from `origin/main` at 1.2.0. Prepared as 1.3.0 (version, CHANGELOG, README and
 plan rows); not merged, not tagged, not on npm.

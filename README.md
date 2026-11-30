@@ -45,7 +45,7 @@ skein:
 | v1.1.3 | Three time layouts for the brain: Stream, Week clock and Calendar, each with How to read this, and open to agents through `set_layout` |
 | v1.2.0 | Connect agents from Settings, a name for each Claude Code account, Remember this browser so the bare address opens the record, and `skeinwise open` |
 | v1.3.0 | The Neural view: the Brain as a glass brain and spinal cord in the Graphite look, a search that lights its nerves, and the Graph one switch away |
-| v1.3.1 | The Neural view takes the app's theme, and moves: light travels along its nerves, and it turns again after a touch |
+| v1.3.1 | The Neural view takes the app's theme and the Graph's controls, and comes alive: pulses run along its nerves and back, entries flash, and it turns again after a touch |
 | Later | Work tools: read-only Gmail, Google Calendar, Todoist and Slack connectors, and the rest of [Coming later](#coming-later) |
 
 ## Coming later

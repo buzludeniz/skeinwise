@@ -1,8 +1,10 @@
 /*
- * The Neural view: glass panels over the figure, in the app's theme. The view's own tokens (--g-* for the glass, and
- * the figure's colours, read by neural/scene.ts from the stage) are set on the view from neuralVars in themes.ts, so
- * the figure and its panels follow the theme chosen in Settings. Text colours meet WCAG AA on the ground and on the
- * panels in every theme.
+ * The Neural view: the figure, with the Graph's controls and panels over it, in the app's theme. The View switch,
+ * search and Fit are the Graph's own (.brain-layouts, .brain-top and .brain-tools in styles.css), and the inspector,
+ * legend and note are drawn like the Graph's panels. The view's own tokens (a few --g-* for the panels, and the
+ * figure's colours, read by neural/scene.ts from the stage) are set on the view from neuralVars in themes.ts, so
+ * everything follows the theme chosen in Settings. Text colours meet WCAG AA on the ground and on the panels in every
+ * theme.
  */
 
 .neural-view {
@@ -43,105 +45,24 @@
   cursor: grabbing;
 }
 
-/* Glass: the panels float over the figure and blur it. */
+/* The panels: the same as the Graph's legend and tools (styles.css), over the figure. */
 .neural-view .glass {
-  background: var(--g-glass);
-  -webkit-backdrop-filter: blur(30px) saturate(175%);
-  backdrop-filter: blur(30px) saturate(175%);
-  border: 0.5px solid var(--g-edge);
-  box-shadow:
-    inset 0 0.5px 0 var(--g-hl),
-    0 12px 36px rgba(0, 0, 0, 0.16);
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 
-/* The toolbar. */
-.neural-bar.glass {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 52px;
-  padding: 8px 12px 8px 16px;
-  background: var(--g-bar);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
-  border: 0;
-  border-bottom: 0.5px solid var(--g-edge);
-  box-shadow: none;
+/* The controls keep the app's own type, as in the Graph, so the switch and search are the same size in both views. */
+.neural-view .brain-layouts,
+.neural-view .brain-top {
+  font: var(--text) / 1.5 var(--font);
 }
 
-.neural-title {
-  min-width: 0;
-  margin-right: auto;
-}
-
-.neural-title h1 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.neural-title p {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--ink-soft);
-  white-space: nowrap;
-}
-
-.neural-bar .segmented {
-  background: var(--g-sel);
-  border-color: transparent;
-}
-
-.neural-bar .segmented button {
-  font-size: 12.5px;
-  padding: 3px 13px;
-}
-
-.neural-bar .segmented button.on {
-  background: var(--g-seg);
-  box-shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.18);
-  font-weight: 500;
-}
-
-.neural-search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 232px;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: 7px;
-  background: var(--g-sel);
-  color: var(--g-faint);
-}
-
-.neural-search:focus-within {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent);
-}
-
-/* Specific enough to beat the app's input box (styles.css), so the field is the pill alone. */
-.neural-view .neural-bar .neural-search input[type='search'] {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  height: 100%;
-  padding: 0 2px;
-  border: 0;
-  border-radius: 0;
-  outline: none;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-}
-
-.neural-search input::placeholder {
-  color: var(--g-faint);
-  opacity: 1;
+/* The view already keeps left of an open side panel, so the controls keep their place in it. */
+.app.panel-open:not(.compact) .neural-view .brain-top {
+  right: 16px;
 }
 
 /* The drawn labels and the hover tip. */
@@ -226,17 +147,14 @@
 /* The inspector: what is lit. */
 .neural-insp.glass {
   position: absolute;
-  top: 62px;
-  right: 10px;
-  bottom: 10px;
+  top: 66px; /* under the tools panel, with the Graph's 8px gap */
+  right: 16px;
+  bottom: 14px;
   z-index: 2;
   display: flex;
   flex-direction: column;
   width: 304px;
   padding: 14px 0 8px;
-  border-radius: 14px;
-  -webkit-backdrop-filter: blur(9px) saturate(160%);
-  backdrop-filter: blur(9px) saturate(160%);
 }
 
 .neural-insp header {
@@ -321,8 +239,8 @@
 /* The legend and the spark's note share the bottom-left corner as a column, the note above, so they never overlap. */
 .neural-foot {
   position: absolute;
-  left: 14px;
-  bottom: 12px;
+  left: 16px;
+  bottom: 14px;
   z-index: 3;
   display: flex;
   flex-direction: column;
@@ -339,7 +257,6 @@
 .neural-legend.glass {
   margin: 0;
   padding: 9px 12px;
-  border-radius: 10px;
   font-size: 11.5px;
   line-height: 1.5;
   color: var(--ink-soft);
@@ -351,7 +268,6 @@
   gap: 8px;
   max-width: 100%;
   padding: 6px 6px 6px 12px;
-  border-radius: 10px;
   font-size: 12.5px;
 }
 
@@ -384,7 +300,6 @@
   top: 50%;
   z-index: 2;
   width: min(380px, calc(100% - 32px));
-  border-radius: 14px;
   transform: translate(-50%, -50%);
 }
 
@@ -395,8 +310,9 @@
 /* "Reduce transparency" (System Settings, Accessibility, Display) turns every panel solid. */
 @media (prefers-reduced-transparency: reduce) {
   .neural-view .glass,
-  .neural-bar.glass,
-  .neural-insp.glass {
+  .neural-view .brain-tools,
+  .neural-view .brain-layouts .segmented,
+  .neural-view .brain-top > .segmented {
     background: var(--g-solid);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -409,19 +325,7 @@
   }
 }
 
-/* A narrow window: the toolbar wraps, the inspector becomes a sheet along the bottom, the legend goes. */
-.neural-view.compact .neural-bar.glass {
-  flex-wrap: wrap;
-  gap: 8px 10px;
-  padding: 8px 12px;
-}
-
-.neural-view.compact .neural-search {
-  order: 5;
-  flex: 1 1 100%;
-  width: auto;
-}
-
+/* A narrow window: the controls stack as in the Graph, the inspector becomes a sheet along the bottom, the legend goes. */
 .neural-view.compact .neural-insp.glass {
   top: auto;
   left: 8px;

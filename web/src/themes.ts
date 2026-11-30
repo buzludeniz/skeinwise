@@ -244,8 +244,8 @@ function rgba(hex: string, a: number): string {
 }
 
 /**
- * The Neural view's own colours in a theme: its glass panels, and the figure, which neural/scene.ts reads from the
- * view. The figure is the ground's colour drawn towards the theme's secondary text (so each theme keeps its tint), with
+ * The Neural view's own colours in a theme: what its panels need beyond the app's tokens (the panels themselves are
+ * the Graph's), and the figure, which neural/scene.ts reads from the view. The figure is the ground's colour drawn towards the theme's secondary text (so each theme keeps its tint), with
  * the theme's accent for what is lit and for the travelling light. Faint text is the secondary text, which keeps AA
  * on the ground and the panels in every theme (test/web/themes.test.ts).
  */
@@ -256,13 +256,9 @@ export function neuralVars(t: Theme): Record<string, string> {
   return {
     '--g-faint': t.inkSoft,
     '--g-accent-text': mix(t.accent, t.ink, 0.2),
-    '--g-bar': rgba(t.panel, L ? 0.8 : 0.66),
-    '--g-glass': rgba(t.panel, L ? 0.68 : 0.5),
     '--g-solid': t.panel,
     '--g-edge': rgba(t.ink, L ? 0.14 : 0.1),
-    '--g-hl': L ? 'rgba(255, 255, 255, 0.6)' : 'rgba(255, 255, 255, 0.08)',
     '--g-sel': rgba(t.ink, L ? 0.06 : 0.08),
-    '--g-seg': L ? t.raised : 'rgba(255, 255, 255, 0.16)',
     '--g-mark': rgba(t.accent, 0.24),
     '--content': t.ground,
     '--nerve': fig(L ? 0.3 : 0.2),
