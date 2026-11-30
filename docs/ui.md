@@ -84,7 +84,7 @@ folds the rest away.
 | Tier | Item | Key | Icon | Opens |
 |---|---|---|---|---|
 | | Search | ⌘K | `search` | The command bar |
-| Places | Brain | 1 | `brain` | The 3D views of the record: Neural and Graph |
+| Places | Brain | 1 | `brain` | The 3D views of the record: Neural, Graph and Galaxy |
 | | Threads | 2 | `compass` | Folders, hubs, threads and notes in columns |
 | | Questions | 3 | `message-circle-question-mark` | Plain questions about the record, answered with charts (the Workbench's first tab) |
 | Verbs | Write | | `pen-line` | A new note |
@@ -103,8 +103,9 @@ footer reads "Woven from N entries" and links to Stats, and under it the AI's st
 
 ## Brain
 
-The main view, in two halves with a **View** switch at the top of each: **Neural** (it opens on this) and **Graph**.
-The switch lasts until the app is reloaded; an agent that sets a layout, and a link to a layout, open the Graph.
+The main view, in three drawings with a **View** switch at the top of each: **Neural** (it opens on this), **Graph**
+and **Galaxy**. The switch lasts until the app is reloaded; an agent that sets a layout, and a link to a layout, open
+the Graph.
 
 ### Neural
 
@@ -152,6 +153,38 @@ layout shapes the cloud as a brain with a stem below it.
 - **Layouts:** Clusters (the default), Brain, Activity, and the time layouts Stream, Week clock and Calendar (below).
 - **Keyboard.** The canvas takes focus; the arrow keys turn it, plus and minus zoom, F fits. Tab steps through the
   labelled hubs and notes in every layout, and Enter pins a label's card.
+
+### Galaxy
+
+The record as two spiral galaxies falling into each other in deep space, each around a black hole. Its controls are
+the Graph's, in the same places: the View switch at the top left, and at the top right the search and **Fit** (F),
+which frames the whole scene. It is drawn in 3D and generated in the page; nothing but the record is loaded.
+
+- **Stars are entries,** one star each, up to the 20,000 the Brain draws. Newer entries shine brighter and sit along
+  their arm's crest; older ones are fainter and fill the disk.
+- **Two galaxies.** Chats in one and notes (and files) in the other when the smaller side holds at least 8% of the
+  record; else the record's earlier half and its later half, split at a date. Each galaxy's name floats above its
+  black hole until the two become one. The legend at the foot says how the record was split and how many stars each
+  holds.
+- **Arms are areas:** a galaxy's five biggest folders each take an arm; past five, the last arm holds the rest as
+  Other. Gas glows along the arms.
+- **The collision.** The motion is a simulation of gravity: each star falls in the pull of both galaxies, and the two
+  black holes pull on each other and drag while their halos overlap. The first close pass comes about 7 seconds in
+  and throws out tails and a bridge of stars; the galaxies swing out and back, and the black holes spiral into one,
+  30 to 50 seconds in. The merged galaxy settles for 24 seconds, then the scene fades and a new pair falls in at
+  another angle: a cycle runs 60 to 84 seconds. The same record gives the same collisions.
+- **Search** ("Light up...") lights the matching stars and dims the rest; the **inspector** on the right says how
+  many match and where, and lists them with the matched words marked, as in the Neural view. Esc or the inspector's
+  close button puts the scene back.
+- **Moving.** Drag to turn, scroll to zoom, double-click to fit, click a star to open its entry; hover names it. The
+  camera turns slowly and keeps the scene in frame; a touch stops the turning, which starts again a few seconds
+  later. It holds one still frame, from just after the first pass, when the system asks for less motion or the
+  browser draws without a graphics card, and it pauses while the tab is hidden. When frames come slowly it steps down
+  in turn: less gas and no bent light, then fewer pixels.
+- **Space is dark in every theme;** the panels over it take the theme's colours, a little more solid in a light theme
+  so their text stays readable. Reduce transparency makes them solid.
+- **A screen reader** hears a summary of the scene and an outline of the galaxies and their arms, with the lit counts.
+- A browser without WebGL2 shows a card that offers the Graph, and an empty record shows "Nothing woven yet".
 
 ## Guide
 

@@ -5,6 +5,30 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's note
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-11-29
+
+The Galaxy view: the record as two galaxies of stars that collide and merge around their black holes.
+
+### Added
+
+- **The Galaxy view.** A third drawing in the Brain, after Neural and Graph on the View switch. Every entry is a star
+  (up to the 20,000 the Brain draws), in one of two spiral galaxies: chats in one and notes in the other when the
+  record has enough of both, else its earlier half and its later half. The arms are areas, and newer entries shine
+  brighter. A black hole sits at each centre, with a glowing disk that bends the light behind it, in deep space with
+  stars and faint nebulae.
+- **The galaxies collide, and keep colliding.** The motion is a real simulation: every star falls in the pull of both
+  galaxies, so the first close pass, about 7 seconds in, throws out tails and a bridge of stars. The two swing out and
+  back, and their black holes spiral into one between 30 and 50 seconds in. The merged galaxy settles, then fades, and
+  a new pair falls in at another angle, about once a minute. The same record gives the same collisions.
+- **The Graph's controls.** The View switch at the top left, the search and **Fit** (F) at the top right. A search
+  lights the matching stars and the inspector lists them, as in the Neural view; Esc puts it back. Hover names a star,
+  and a click opens its entry. The legend says how the record was split.
+- **Every theme, and still when asked.** Space stays dark in every theme, and the panels over it take the theme's
+  colours. Reduce motion holds one still frame from just after the first pass, as does a browser drawing without a
+  graphics card.
+- **Screenshots and clips in the README.** The collision first, then each view. `pnpm media` makes them again from the
+  demo record.
+
 ## [1.3.1] - 2026-11-29
 
 The Neural view takes the app's theme and the Graph's controls, and moves.
