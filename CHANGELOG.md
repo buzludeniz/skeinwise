@@ -5,11 +5,20 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's note
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-29
+
+The Brain as a glass nervous system: the Neural view, in the Graphite look.
+
 ### Added
 
 - **The Neural view.** The Brain opens on the record drawn as a nervous system in glass, in the Graphite look: areas
   are lobes, hubs are nerves, entries are points along them. A search lights its nerves and areas and lists the
   matches with their words marked; a new entry lands as a spark. The Graph, one switch away, keeps every layout.
+
+### Changed
+
+- **The Brain opens on the Neural view.** The View switch at the top goes to the Graph, for this visit: after a
+  reload the Brain opens on the Neural view again. An agent's `set_layout`, and a link to a layout, open the Graph.
 
 ## [1.2.0] - 2026-11-29
 

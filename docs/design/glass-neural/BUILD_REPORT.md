@@ -1,6 +1,7 @@
 # Neural view in Graphite: build report
 
-Branch `v1/neural-3d-graphite`, from `origin/main` at 1.2.0. Not released: no version bump, no tag, nothing merged.
+Branch `v1/neural-3d-graphite`, from `origin/main` at 1.2.0. Prepared as 1.3.0 (version, CHANGELOG, README and
+plan rows); not merged, not tagged, not on npm.
 
 This is step 3 of the glass-neural proposal (`docs/design/glass-neural/PROPOSAL.md` on the local branch
 `v1/design-glass-neural`, commits b569aed and e503cb7; that branch is not on GitHub). The mock-up it follows is
