@@ -66,6 +66,12 @@
   right: 16px;
 }
 
+/* Pause, beside Fit: pressed while the motion is held. */
+.neural-view .brain-tools .btn[aria-pressed='true'] {
+  background: var(--accent-wash);
+  color: var(--ink);
+}
+
 /* The drawn labels and the hover tip. */
 .neural-labels {
   position: absolute;

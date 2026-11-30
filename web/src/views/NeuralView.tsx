@@ -1,10 +1,11 @@
 // The Neural view: the record as a nervous system you can turn and zoom, in the app's theme. Lobes are areas (the
 // biggest folders), nerves are hubs, points along a nerve are entries. A search lights its nerves, the lobes of their
-// areas and the cord between them, and the inspector lists the matches; a new entry lands as a spark. The 3D scene
-// (neural/scene.ts, with three.js) loads on first use. The Graph, one switch away, keeps every layout of the map.
+// areas and the cord between them, and the inspector lists the matches; a new entry lands as a spark. Pause (P), beside
+// Fit, holds the motion where it is. The 3D scene (neural/scene.ts, with three.js) loads on first use. The Graph, one
+// switch away, keeps every layout of the map.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Focus, Plus, X } from 'lucide-preact';
+import { Focus, Pause, Plus, X } from 'lucide-preact';
 import { clearLight, go, openEntry, setBrainMode } from '../actions.ts';
 import { fmtDate, fmtNum, plural } from '../format.ts';
 import { buildNeuralModel, lightModel, type NeuralModel } from '../neural/model.ts';
@@ -60,6 +61,8 @@ export function NeuralView() {
   const insp = useRef<HTMLElement>(null);
   const [scene, setScene] = useState<NeuralScene | null>(null);
   const [failed, setFailed] = useState<'webgl' | 'load' | 'lost' | null>(null);
+  // Whether the motion is paused (Reduce motion starts it paused), and whether it can play (not on a software renderer).
+  const [motion, setMotion] = useState({ paused: false, canPlay: true });
   /** Which figure is drawn; the Z-Anatomy one carries its credit in the legend (CC BY-SA 4.0 asks for it). */
   const [figureKind, setFigureKind] = useState<'z-anatomy' | 'built' | null>(null);
 
@@ -85,6 +88,7 @@ export function NeuralView() {
           describe: (id, match) => describe(id, match, live.current.brain, live.current.model),
           onOpen: (id) => openEntry(id),
           onLost: () => setFailed('lost'),
+          onMotion: setMotion,
         });
         if (made) {
           setScene(made);
@@ -128,15 +132,20 @@ export function NeuralView() {
     return () => ro.disconnect();
   }, [scene, lit, compact]);
 
-  // As in the Graph: Esc puts the lit points back, and F frames the figure (facing front, here).
+  // As in the Graph: Esc puts the lit points back, and F frames the figure (facing front, here). P pauses the motion or
+  // plays it, as in the Galaxy view.
   const keyScene = useRef(scene);
   keyScene.current = scene;
+  const keyMotion = useRef(motion);
+  keyMotion.current = motion;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector('.side-panel, .modal-open')) return;
       if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return;
+      const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
       if (e.key === 'Escape') clearLight();
-      else if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) keyScene.current?.faceFront();
+      else if ((e.key === 'f' || e.key === 'F') && plain) keyScene.current?.faceFront();
+      else if ((e.key === 'p' || e.key === 'P') && plain && keyMotion.current.canPlay) keyScene.current?.setPaused(!keyMotion.current.paused);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -177,6 +186,19 @@ export function NeuralView() {
           <LightSearch />
           <Button icon={Focus} kind="quiet" title="Frame the whole figure, facing front (F)" onClick={() => scene?.faceFront()}>
             {compact ? undefined : 'Fit'}
+          </Button>
+          {/* A toggle: its name stays Pause, and pressed means paused. */}
+          <Button
+            icon={Pause}
+            kind="quiet"
+            aria-label="Pause"
+            aria-pressed={motion.paused || !motion.canPlay}
+            aria-keyshortcuts="P"
+            disabled={!scene || !motion.canPlay}
+            title={!motion.canPlay ? 'Held still: this browser draws in software' : motion.paused ? 'Play the motion (P)' : 'Pause the motion (P)'}
+            onClick={() => scene?.setPaused(!motion.paused)}
+          >
+            {compact ? undefined : 'Pause'}
           </Button>
         </div>
       </div>

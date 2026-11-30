@@ -109,15 +109,14 @@ test('keeps the switch and the tools where the Graph and the Neural view have th
   // The Galaxy view lets its scene go when it closes.
   await expect(page.locator('.galaxy-view')).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { skeinwiseGalaxy?: Hook }).skeinwiseGalaxy)).toBeUndefined();
-  // The Neural view's tools are the same search and Fit, without Galaxy's Pause, so its tools end where these do and
-  // at the same height.
+  // The Neural view's tools are the same search, Fit and Pause, so they take the same box, left edge and all.
   await switcher.getByRole('radio', { name: 'Neural' }).click();
   await expect(page.locator('.neural-view canvas')).toBeVisible();
-  const neural = await controls(page);
+  const neural = await controls(page, true);
   await switcher.getByRole('radio', { name: 'Galaxy' }).click();
   await expect(page.locator('.galaxy-view canvas')).toBeVisible();
   await expect(page.locator('.neural-view')).toHaveCount(0);
-  expect(await controls(page)).toEqual(neural);
+  expect(await controls(page, true)).toEqual(neural);
   expect(errors).toEqual([]);
 });
 
