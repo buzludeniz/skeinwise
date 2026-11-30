@@ -102,7 +102,12 @@ test('Rests on lights the hub’s entries in the brain, and the brain counts the
   const count = (await card.locator('dd').first().textContent())!;
   expect(count).toMatch(/^\d[\d,]* entr/);
   await card.getByRole('button', { name: `Rests on, ${name}`, exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Brain' })).toBeVisible();
+  // The Brain opens on the Neural view, whose inspector counts and names what is lit; the Graph's chip says the same.
+  await expect(page.getByRole('region', { name: 'Brain, Neural view' })).toBeVisible();
+  const insp = page.getByRole('complementary', { name: 'What is lit' });
+  await expect(insp.getByRole('heading', { level: 2 })).toHaveText(`${count} lit`);
+  await expect(insp).toContainText(`${name}.`);
+  await page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Graph' }).click();
   await expect(page.locator('.lit-chip')).toContainText(`${name} · ${count}`);
   expect(errors).toEqual([]);
 });

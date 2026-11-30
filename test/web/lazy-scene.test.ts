@@ -16,16 +16,26 @@ function files(dir: string): string[] {
 const sources = files('web/src').map((file) => ({ file, text: readFileSync(join(ROOT, file), 'utf8') }));
 
 describe('the lazy scene', () => {
-  it('imports three.js only in the scene', () => {
+  it('imports three.js only in the scenes', () => {
     const users = sources.filter((s) => /from 'three'|import\('three'\)/.test(s.text)).map((s) => s.file);
-    expect(users).toEqual(['web/src/brain/scene.ts']);
+    expect(users).toEqual(['web/src/brain/scene.ts', 'web/src/neural/scene.ts', 'web/src/neural/shape.ts']);
   });
 
-  it('reaches the scene only through a dynamic import or a type import', () => {
-    const statics = sources.filter((s) => /^import (?!type )[^;]*from '[./]*(brain\/)?scene\.ts';/m.test(s.text)).map((s) => s.file);
-    expect(statics).toEqual([]);
-    const dynamic = sources.filter((s) => s.text.includes("import('./scene.ts')")).map((s) => s.file);
-    expect(dynamic).toEqual(['web/src/brain/useBrain.ts']);
+  it('uses only the two three.js addons, and only in the Neural scene', () => {
+    const addons = sources.flatMap((s) => [...s.text.matchAll(/from '(three\/[^']+)'/g)].map((m) => `${s.file}: ${m[1]}`));
+    expect(addons).toEqual([
+      'web/src/neural/scene.ts: three/examples/jsm/controls/OrbitControls.js',
+      'web/src/neural/shape.ts: three/examples/jsm/utils/BufferGeometryUtils.js',
+    ]);
+  });
+
+  it('reaches each scene only through a dynamic import or a type import', () => {
+    const statics = sources
+      .filter((s) => /^import (?!type )[^;]*from '[./]*((brain|neural)\/)?(scene|shape)\.ts';/m.test(s.text))
+      .map((s) => s.file);
+    expect(statics).toEqual(['web/src/neural/scene.ts']); // the Neural scene's own figure, in its chunk
+    const dynamic = sources.filter((s) => /import\('[./]*((brain|neural)\/)?scene\.ts'\)/.test(s.text)).map((s) => s.file);
+    expect(dynamic).toEqual(['web/src/brain/useBrain.ts', 'web/src/views/NeuralView.tsx']);
   });
 
   it('keeps Vite’s chunk warning at its default', () => {

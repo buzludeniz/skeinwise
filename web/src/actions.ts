@@ -4,7 +4,7 @@
 import { api, ApiError, codeRefused, onLocked, onUnauthorised } from './api.ts';
 import type { ColourGrouping } from './groups.ts';
 import type { Layout } from './layout.ts';
-import { getState, type NavSection, type Organiser, type Panel, setState, type Target, type Toast } from './store.ts';
+import { type BrainMode, getState, type NavSection, type Organiser, type Panel, setState, type Target, type Toast } from './store.ts';
 import { engineLabel } from '../../src/format.ts';
 import { modelName } from './format.ts';
 import { plural } from './format.ts';
@@ -158,7 +158,7 @@ export function setGrouping(grouping: ColourGrouping): void {
 }
 
 export function setLayout(layout: Layout): void {
-  setState({ layout, isolate: null, view: 'brain' });
+  setState({ layout, isolate: null, view: 'brain', brainMode: 'graph' });
   void saveConfig({ brain: { layout } }, true);
 }
 
@@ -169,6 +169,10 @@ export function setTheme(theme: Config['appearance']['theme']): void {
 }
 
 // Lighting points in the brain.
+
+export function setBrainMode(brainMode: BrainMode): void {
+  setState({ brainMode, view: 'brain' });
+}
 
 export function light(ids: Iterable<number>, label: string): void {
   setState({ lit: { ids: new Set(ids), label } });

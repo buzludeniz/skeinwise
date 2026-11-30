@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Focus, Info, Plus, Search, SlidersHorizontal, X } from 'lucide-preact';
-import { clearLight, go, light, message, openEntry, openPanel, saveConfig, setGrouping, setLayout, toast } from '../actions.ts';
+import { clearLight, go, light, message, openEntry, openPanel, saveConfig, setBrainMode, setGrouping, setLayout, toast } from '../actions.ts';
 import { api, qs } from '../api.ts';
 import { PartCard } from '../brain/PartCard.tsx';
 import { indexOfPoint, KIND_NAMES, type Part, partAt } from '../brain/parts.ts';
@@ -17,7 +17,7 @@ import type { Layout } from '../layout.ts';
 import { isTimeKey, TIME_LAYOUTS } from '../layouts/index.ts';
 import { ADD_STEP } from '../nextStep.ts';
 import { LINE_MAKERS_LINE } from '../provenance.ts';
-import { setState, useApp } from '../store.ts';
+import { type BrainMode, setState, useApp } from '../store.ts';
 import type { Hit } from '../types.ts';
 import { Button, Empty, Segmented, Select, Switch } from '../ui/common.tsx';
 import { NextStepCard } from '../ui/NextStepCard.tsx';
@@ -30,6 +30,12 @@ const LAYOUTS: [Layout, string][] = [
   ['stream', 'Stream'],
   ['clock', 'Week clock'],
   ['calendar', 'Calendar'],
+];
+
+/** The Brain's two drawings; BrainView is the Graph, NeuralView the Neural view. */
+export const BRAIN_MODES: [BrainMode, string][] = [
+  ['neural', 'Neural'],
+  ['graph', 'Graph'],
 ];
 
 /** The layouts whose box opens by itself: the ones laid out by time, which are read differently from the rest. */
@@ -182,6 +188,9 @@ export function BrainView() {
             </Button>
           </div>
         )}
+        {/* On a phone the View switch sits up here, so the Layout bar along the bottom keeps its six layouts. It comes
+            after the lit chip, which keeps the top row, clear of an open card. */}
+        {compact && <Segmented label="View" options={BRAIN_MODES} value="graph" onChange={setBrainMode} />}
         <div class="brain-tools">
           <BrainSearch />
           <Button icon={Focus} kind="quiet" title="Frame the whole cloud (F)" onClick={() => scene?.fit()}>
@@ -200,6 +209,7 @@ export function BrainView() {
       {settings && <ViewSettings onClose={() => setSettings(false)} />}
 
       <div class="brain-layouts">
+        {!compact && <Segmented label="View" options={BRAIN_MODES} value="graph" onChange={setBrainMode} />}
         <Segmented label="Layout" options={LAYOUTS} value={layout} onChange={setLayout} />
         {layout !== 'brain' && (
           <Button

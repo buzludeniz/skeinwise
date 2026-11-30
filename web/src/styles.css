@@ -1080,7 +1080,8 @@ code {
   z-index: 4;
 }
 
-.brain-layouts .segmented {
+.brain-layouts .segmented,
+.brain-top > .segmented {
   background: color-mix(in srgb, var(--panel) 86%, transparent);
   backdrop-filter: blur(8px);
 }
@@ -3540,8 +3541,13 @@ svg path.curve {
   left: 10px;
 }
 
+/* On a phone the Graph's View switch (Neural or Graph) sits above the tools, so the settings sit below both. */
+.compact .brain-top > .segmented {
+  align-self: flex-start;
+}
+
 .compact .view-settings {
-  top: 58px;
+  top: 100px;
   right: 10px;
 }
 

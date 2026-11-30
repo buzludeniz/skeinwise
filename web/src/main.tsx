@@ -61,16 +61,30 @@ async function applySeed(): Promise<void> {
   const views: Record<string, View> = { brain: 'brain', threads: 'threads', stats: 'stats', timeline: 'timeline', profile: 'profile', workbench: 'workbench', views: 'views' };
   if (seed && views[seed]) setState({ view: views[seed] });
   switch (seed) {
+    // The Brain opens on the Neural view; the brain seed (and the e2e checks that use it) keep the Graph.
+    case 'brain':
+      setState({ brainMode: 'graph' });
+      break;
+    case 'neural':
+      setState({ view: 'brain', brainMode: 'neural' });
+      break;
+    // The Neural view with a search lit and the newest entry landed as a spark, for screenshots and checks.
+    case 'neural-lit': {
+      const brain = getState().brain;
+      const newest = brain?.points.reduce<(typeof brain.points)[number] | null>((a, p) => (!a || p[7] > a[7] ? p : a), null);
+      setState({ view: 'brain', brainMode: 'neural', spark: newest ? newest[0] : null });
+      break;
+    }
     case 'rings':
     case 'clusters':
     case 'stream':
     case 'clock':
     case 'calendar':
-      setState({ view: 'brain', layout: seed });
+      setState({ view: 'brain', brainMode: 'graph', layout: seed });
       break;
     // The brain opens on Clusters, so the Brain layout has a seed of its own.
     case 'brain-layout':
-      setState({ view: 'brain', layout: 'brain' });
+      setState({ view: 'brain', brainMode: 'graph', layout: 'brain' });
       break;
     case 'activity':
     case 'table':

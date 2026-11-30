@@ -17,11 +17,14 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         // three.js comes as two files, its core and its renderer. Each gets its own chunk, so neither passes Vite's
-        // size warning; the scene imports both, and all three load together the first time the brain is drawn.
+        // size warning; the scene imports both, and all three load together the first time the brain is drawn. The
+        // two addons the Neural view uses (OrbitControls, BufferGeometryUtils) get a chunk of their own, so the Graph
+        // never loads them.
         codeSplitting: {
           groups: [
+            { test: /node_modules[\\/]three[\\/]examples[\\/]jsm[\\/]/, name: 'three-addons', priority: 1, includeDependenciesRecursively: false },
             {
-              test: /node_modules[\\/]three[\\/]/,
+              test: /node_modules[\\/]three[\\/]build[\\/]/,
               name: (id) => (/three\.core\.js$/.test(id) ? 'three-core' : 'three-renderer'),
             },
           ],

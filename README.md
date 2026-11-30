@@ -44,6 +44,7 @@ skein:
 | v1.1.2 | The MCP tools that move the open app (agents in the window), and the UI revamp: questions answered with charts, provenance you can see, project cards, the folder map, a hub's versions, the AI's status and a three-tier rail |
 | v1.1.3 | Three time layouts for the brain: Stream, Week clock and Calendar, each with How to read this, and open to agents through `set_layout` |
 | v1.2.0 | Connect agents from Settings, a name for each Claude Code account, Remember this browser so the bare address opens the record, and `skeinwise open` |
+| v1.3.0 | The Neural view: the Brain as a glass brain and spinal cord in the Graphite look, a search that lights its nerves, and the Graph one switch away |
 | Later | Work tools: read-only Gmail, Google Calendar, Todoist and Slack connectors, and the rest of [Coming later](#coming-later) |
 
 ## Coming later

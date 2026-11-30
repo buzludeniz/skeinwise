@@ -1,0 +1,1088 @@
+// The Neural view's renderer: the figure from shape.ts drawn as glass and light, turned with OrbitControls, with its
+// labels in an SVG layer. Loaded on demand by NeuralView, so the rest of the app never pays for it. Ported from the
+// design mock-up (docs/design/glass-neural/v3/src/neural3d.js); what changed is that the record, what is lit and
+// where the new-entry spark lands all come from the app and change while the view is open.
+//
+// Colours are the view's CSS variables, passed straight to the shaders: no sRGB/linear conversion anywhere, so the
+// glass blends exactly as the panels' CSS does. Rendering is on demand; the pulses alone run at about 30 fps, and on
+// a slow machine the quality steps down (?adaptive=0 turns that off).
+
+import {
+  AdditiveBlending,
+  BackSide,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  FrontSide,
+  LinearSRGBColorSpace,
+  Mesh,
+  NormalBlending,
+  PerspectiveCamera,
+  Points,
+  Scene,
+  ShaderMaterial,
+  Spherical,
+  Vector3,
+  Vector4,
+  WebGLRenderer,
+} from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { fillSlots, lightModel, LOBES, type NeuralLight, type NeuralModel } from './model.ts';
+import { AREA_AT, buildFigure, CORD, FISSURE, FOLIA, FOLIA_ANGLE, GNOISE_GLSL, LOBE_GLOW, MAJORS_GLSL, TRACT, levelY, rng, v3, type Figure } from './shape.ts';
+
+// ---------------------------------------------------------------------------------------------------------------
+// Shaders.
+
+const glslVec = (p: Vector3) => `vec3(${p.x.toFixed(3)}, ${p.y.toFixed(3)}, ${p.z.toFixed(3)})`;
+
+const glassVertex = /* glsl */ `
+  attribute vec3 aRef; attribute vec4 aInfo; attribute vec4 aLobe; attribute vec3 aWarp;
+  varying vec3 vRef; varying vec4 vInfo; varying vec4 vLobe; varying vec3 vN; varying vec3 vV; varying vec3 vWarp;
+  void main() {
+    vRef = aRef; vInfo = aInfo; vLobe = aLobe; vWarp = aWarp;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vN = normalize(normalMatrix * normal); vV = -mv.xyz;
+    gl_Position = projectionMatrix * mv;
+  }`;
+
+const glassFragment = /* glsl */ `
+  uniform vec3 uBrain, uEdge, uGyri, uMajor, uAccent, uHi;
+  uniform vec4 uLit; uniform float uLitCbl, uFace, uBody, uRim, uDpr, uLine;
+  varying vec3 vRef; varying vec4 vInfo; varying vec4 vLobe; varying vec3 vN; varying vec3 vV; varying vec3 vWarp;
+  ${MAJORS_GLSL}
+  ${GNOISE_GLSL}
+  void main() {
+    vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
+    vec3 v = normalize(vV);
+    float fres = pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 2.4);
+    float part = vInfo.z;
+    float isCere = 1.0 - step(0.5, part), isCbl = step(0.5, part) * (1.0 - step(1.5, part));
+    float fold = gnoise(vWarp);
+    float minor = lineAA(fold, 0.32 * uDpr) * vInfo.y * isCere;
+    float crown = smoothstep(0.06, 0.32, abs(fold)) * vInfo.y * isCere;
+    float major = majors(vRef, vInfo.w, 0.5 * uDpr) * isCere;
+    vec3 hc = vRef - ${glslVec(FOLIA)};
+    float phi = atan(hc.y, max(-hc.z, 1e-4)), hr = length(hc.yz);
+    float fis = lineAA(phi - (${FISSURE.toFixed(3)}), 0.45 * uDpr) * isCbl * smoothstep(0.2, 0.32, hr);
+    major = max(major, fis);
+    float fp = phi / ${FOLIA_ANGLE.toFixed(3)};
+    float folia = (1.0 - smoothstep(0.3 * uDpr, 0.3 * uDpr + 1.0, abs(fract(fp) - 0.5) / max(fwidth(fp), 1e-6)))
+      * isCbl * vInfo.y * smoothstep(0.17, 0.22, hr);
+    float lit = clamp(dot(vLobe, uLit) * isCere + isCbl * uLitCbl, 0.0, 1.0);
+    vec3 col = mix(uBrain, uEdge, fres);
+    float a = uBody + uRim * fres;
+    col = mix(col, uEdge, crown * 0.22); a += crown * 0.03;
+    col = mix(col, uAccent, lit * 0.2); a += lit * 0.05;
+    float lm = max(minor, folia * 0.6) * uLine;
+    col = mix(col, mix(uGyri, uAccent, lit * 0.6), lm); a = mix(a, 0.9, lm);
+    col = mix(col, mix(uMajor, uAccent, lit), major); a = mix(a, 0.95, major);
+    vec3 l = normalize(vec3(-0.35, 0.8, 0.5));
+    float spec = pow(max(dot(reflect(-l, n), v), 0.0), 30.0) * (gl_FrontFacing ? 1.0 : 0.0);
+    col += uHi * spec * 0.35; a += spec * 0.2;
+    gl_FragColor = vec4(col, clamp(a * uFace, 0.0, 1.0));
+  }`;
+
+const tubeVertex = /* glsl */ `
+  attribute float aLit; attribute float aPath; attribute float aTone;
+  varying float vLit; varying float vPath; varying float vTone; varying vec3 vN; varying vec3 vV;
+  void main() {
+    vLit = aLit; vPath = aPath; vTone = aTone;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vN = normalize(normalMatrix * normal); vV = -mv.xyz;
+    gl_Position = projectionMatrix * mv;
+  }`;
+
+// Halos are built round every tube; an unlit one's triangles are moved outside the clip volume, so they cost nothing.
+const haloVertex = /* glsl */ `
+  attribute float aLit; attribute float aPath; attribute float aTone;
+  varying float vLit; varying float vPath; varying float vTone; varying vec3 vN; varying vec3 vV;
+  void main() {
+    vLit = aLit; vPath = aPath; vTone = aTone;
+    if (aLit < 0.5) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); vN = vec3(0.0, 0.0, 1.0); vV = vN; return; }
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vN = normalize(normalMatrix * normal); vV = -mv.xyz;
+    gl_Position = projectionMatrix * mv;
+  }`;
+
+const PULSE_GLSL = /* glsl */ `
+  uniform float uTime, uPulse;
+  float pulseAt(float path) {
+    float ph = fract((path - uTime * 0.5) / 0.9);
+    return exp(-pow((ph - 0.5) * 0.9 / 0.06, 2.0)) * uPulse;
+  }`;
+
+const tubeFragment = /* glsl */ `
+  uniform vec3 uNerve, uNerve2, uAccent, uPulseCol;
+  varying float vLit; varying float vPath; varying float vTone; varying vec3 vN; varying vec3 vV;
+  ${PULSE_GLSL}
+  void main() {
+    vec3 n = normalize(vN), v = normalize(vV);
+    vec3 base = mix(uNerve, uNerve2, vTone);
+    float lit = step(0.5, vLit), p = pulseAt(vPath) * lit;
+    base = mix(base, uAccent, lit);
+    float diff = 0.74 + 0.26 * max(dot(n, normalize(vec3(-0.35, 0.75, 0.55))), 0.0);
+    vec3 col = base * diff + lit * uAccent * 0.12 * pow(1.0 - abs(dot(n, v)), 2.0);
+    gl_FragColor = vec4(mix(col, uPulseCol, p), 1.0);
+  }`;
+
+const haloFragment = /* glsl */ `
+  uniform vec3 uAccent, uPulseCol; uniform float uGlow;
+  varying float vLit; varying float vPath; varying float vTone; varying vec3 vN; varying vec3 vV;
+  ${PULSE_GLSL}
+  void main() {
+    float f = abs(dot(normalize(vN), normalize(vV)));
+    float p = pulseAt(vPath);
+    float a = f * f * (0.35 + 0.9 * p) * uGlow;
+    gl_FragColor = vec4(mix(uAccent, uPulseCol, p * 0.6), a);
+  }`;
+
+const entryVertex = /* glsl */ `
+  attribute float aSize; attribute float aCore; attribute float aHalo; attribute float aMix; attribute float aAlpha;
+  uniform float uDpr;
+  varying float vSize; varying float vCore; varying float vHalo; varying float vMix; varying float vAlpha;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    mv.xyz += normalize(-mv.xyz) * 0.03; // lift toward the camera so the nerve's own tube never hides it
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = aSize * uDpr;
+    vSize = aSize; vCore = aCore; vHalo = aHalo; vMix = aMix; vAlpha = aAlpha;
+  }`;
+
+const entryFragment = /* glsl */ `
+  uniform vec3 uPoint, uAccent;
+  varying float vSize; varying float vCore; varying float vHalo; varying float vMix; varying float vAlpha;
+  void main() {
+    float px = length(gl_PointCoord - 0.5) * vSize;
+    float core = 1.0 - smoothstep(vCore - 0.6, vCore + 0.6, px);
+    float halo = (1.0 - smoothstep(vSize * 0.5 - 1.5, vSize * 0.5 - 0.5, px)) * vHalo;
+    float a = max(core * vAlpha, halo);
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(mix(uPoint, uAccent, vMix), a);
+  }`;
+
+const fxVertex = /* glsl */ `
+  attribute float aKind; attribute float aSize; attribute float aPhase;
+  uniform float uDpr, uProj, uMaxPoint;
+  varying float vKind; varying float vPhase; varying float vPx;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mv;
+    float px = aKind < 0.5 ? aSize * uProj / -mv.z : aSize;
+    vPx = min(px * uDpr, uMaxPoint) / uDpr;
+    gl_PointSize = vPx * uDpr;
+    vKind = aKind; vPhase = aPhase;
+  }`;
+
+const fxFragment = /* glsl */ `
+  uniform vec3 uAccent, uSpark; uniform float uTime, uMotion, uGlow;
+  varying float vKind; varying float vPhase; varying float vPx;
+  void main() {
+    float r = length(gl_PointCoord - 0.5) * 2.0, px = r * vPx * 0.5;
+    vec3 col = uAccent; float a;
+    if (vKind < 0.5) {
+      a = exp(-r * r * 5.0) * 0.26 * uGlow * mix(1.0, 0.86 + 0.14 * sin(uTime * 1.6 + vPhase), uMotion);
+    } else if (vKind < 1.5) {
+      float core = 1.0 - smoothstep(3.4, 4.6, px);
+      a = max(core, exp(-px * px / 36.0) * 0.5 * uGlow); col = uSpark;
+    } else {
+      float R, op;
+      if (uMotion > 0.5) { float f = fract(uTime / 2.6 + vPhase); R = mix(9.0, 30.0, f); op = 0.6 * (1.0 - f) * smoothstep(0.0, 0.1, f); }
+      else { R = vPhase < 0.25 ? 13.0 : 23.0; op = vPhase < 0.25 ? 0.55 : 0.25; }
+      a = (1.0 - smoothstep(0.1, 1.1, abs(px - R) - 0.4)) * op;
+    }
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(col, a);
+  }`;
+
+// ---------------------------------------------------------------------------------------------------------------
+// The figure is the same for every record, so it is built once a page and kept: reopening the view is instant.
+
+let figure: Figure | null = null;
+const getFigure = (): Figure => (figure ??= buildFigure());
+
+// CSS colours, read as the browser resolves them, kept as they are (no colour management).
+const colourProbe = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+function cssColour(value: string, fallback = '#888888'): Color {
+  let s = fallback;
+  if (colourProbe) {
+    colourProbe.fillStyle = fallback;
+    colourProbe.fillStyle = value || fallback;
+    s = String(colourProbe.fillStyle);
+  }
+  const c = new Color();
+  const hex = /^#([0-9a-f]{6})$/i.exec(s);
+  if (hex) {
+    const n = parseInt(hex[1]!, 16);
+    return c.setRGB(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, LinearSRGBColorSpace);
+  }
+  const rgb = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(s);
+  if (rgb) return c.setRGB(Number(rgb[1]) / 255, Number(rgb[2]) / 255, Number(rgb[3]) / 255, LinearSRGBColorSpace);
+  return c.setRGB(0.5, 0.5, 0.5, LinearSRGBColorSpace);
+}
+
+const THEME_KEYS = ['content', 'nerve', 'nerve2', 'brain', 'brainEdge', 'gyri', 'point', 'accent', 'pulse', 'spark'] as const;
+type Theme = Record<(typeof THEME_KEYS)[number], Color> & { dark: boolean };
+function readTheme(el: Element): Theme {
+  const cs = getComputedStyle(el);
+  const t = {} as Theme;
+  for (const k of THEME_KEYS) t[k] = cssColour(cs.getPropertyValue(`--${k}`).trim());
+  t.dark = 0.2126 * t.content.r + 0.7152 * t.content.g + 0.0722 * t.content.b < 0.5;
+  return t;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The scene.
+
+export interface NeuralSceneOptions {
+  /** The stage: the canvas, labels and tip are inside it, and the view's panels float over it. */
+  stage: HTMLElement;
+  canvas: HTMLCanvasElement;
+  labels: SVGSVGElement;
+  tip: HTMLElement;
+  /** Panels over the stage that labels keep clear of. */
+  panels(): Element[];
+  /** The tip's two lines for an entry. */
+  describe(entry: number, match: boolean): [string, string];
+  onOpen(entry: number): void;
+  onLost(): void;
+}
+
+export interface NeuralStats {
+  triangles: number;
+  calls: number;
+  geometryBytes: number;
+  genMs: number;
+  slots: number;
+  shown: number;
+  pixelRatio: number;
+  quality: number;
+  frameMsAvg: number;
+  frames: number;
+  renderer: string;
+}
+
+export interface NeuralScene {
+  setModel(model: NeuralModel): void;
+  setLight(ids: Set<number> | null): void;
+  /** Lands the new-entry spark on an entry, or clears it. */
+  setSpark(entry: number | null): void;
+  /** Space the panels take at the top and right, so the figure centres in what is left. */
+  setInsets(top: number, right: number): void;
+  setView(name: 'front' | 'side' | 'back'): void;
+  turntable(seconds?: number, degrees?: number): Promise<void>;
+  stats(): NeuralStats;
+  dispose(): void;
+}
+
+const VIEWS = { front: { az: -32, el: 14 }, side: { az: 90, el: 10 }, back: { az: 158, el: 28 } };
+const FOV = 28;
+const FIT_H = 5.35;
+const FIT_W = 3.6;
+const TARGET = v3(0, -1.64, -0.2);
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+interface Label {
+  kind: 'area' | 'nerve';
+  index: number;
+  text: SVGTextElement;
+  line?: SVGPathElement;
+  dot?: SVGCircleElement;
+  w: number;
+  size: number;
+  prio: number;
+}
+
+interface Tween {
+  t0: number;
+  ms: number;
+  from: Spherical;
+  dTheta: number;
+  dPhi: number;
+  dR: number;
+  linear: boolean;
+  done?: () => void;
+}
+
+declare global {
+  interface Window {
+    skeinwiseNeural?: { ready: boolean; webgl: boolean } & Partial<Pick<NeuralScene, 'setView' | 'turntable' | 'stats'>>;
+  }
+}
+
+const shorten = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+
+/** Starts the scene, or returns null when the browser has no WebGL2 (the view then shows its fallback card). */
+export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
+  const { stage, canvas, labels: labelLayer, tip } = o;
+  const params = new URLSearchParams(location.search);
+  const ADAPTIVE = params.get('adaptive') !== '0';
+  const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+  let motion = !motionQuery.matches;
+
+  let renderer: WebGLRenderer;
+  try {
+    if (!window.WebGL2RenderingContext) return null;
+    const dpr0 = Math.min(window.devicePixelRatio || 1, 2);
+    renderer = new WebGLRenderer({ canvas, antialias: dpr0 < 2, alpha: false, powerPreference: 'high-performance' });
+  } catch {
+    return null;
+  }
+  renderer.outputColorSpace = LinearSRGBColorSpace;
+  const gl = renderer.getContext();
+  const maxPoint = (gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as Float32Array | null)?.[1] || 64;
+
+  const theme = readTheme(stage);
+  const dark = theme.dark;
+  renderer.setClearColor(theme.content, 1);
+  const fig = getFigure();
+  const scene = new Scene();
+  const uDpr = { value: 1 };
+  const uTime = { value: 0 };
+  const uPulse = { value: motion ? 1 : 0 };
+  const uGlow = { value: 1 };
+  const uMotion = { value: motion ? 1 : 0 };
+  const uProj = { value: 1 };
+  const uLit = { value: new Vector4(0, 0, 0, 0) };
+  const uLitCbl = { value: 0 };
+
+  // Glass. Back faces first, then front faces; neither writes depth, so light inside shows through both.
+  const white = new Color().setRGB(1, 1, 1, LinearSRGBColorSpace);
+  const glassMat = (side: typeof BackSide | typeof FrontSide, face: number) =>
+    new ShaderMaterial({
+      vertexShader: glassVertex,
+      fragmentShader: glassFragment,
+      transparent: true,
+      depthWrite: false,
+      side,
+      uniforms: {
+        uBrain: { value: theme.brain },
+        uEdge: { value: dark ? theme.brainEdge.clone().lerp(white, 0.08) : theme.brainEdge },
+        uGyri: { value: theme.gyri },
+        uMajor: { value: theme.nerve2 },
+        uAccent: { value: theme.accent },
+        uHi: { value: dark ? new Color().setRGB(0.55, 0.6, 0.66, LinearSRGBColorSpace) : white },
+        uLit,
+        uLitCbl,
+        uFace: { value: face },
+        uBody: { value: dark ? 0.12 : 0.2 },
+        uRim: { value: dark ? 0.62 : 0.55 },
+        uLine: { value: dark ? 0.75 : 0.65 },
+        uDpr,
+      },
+    });
+  const glassBack = new Mesh(fig.brain, glassMat(BackSide, 0.42));
+  const glassFront = new Mesh(fig.brain, glassMat(FrontSide, 1));
+  glassBack.renderOrder = 5;
+  glassFront.renderOrder = 6;
+
+  const tubeGeo = fig.tubes.geometry();
+  const haloGeo = fig.halos.geometry();
+  const tubeUniforms = {
+    uNerve: { value: theme.nerve },
+    uNerve2: { value: theme.nerve2 },
+    uAccent: { value: theme.accent },
+    uPulseCol: { value: theme.pulse },
+    uTime,
+    uPulse,
+    uGlow,
+  };
+  const tubes = new Mesh(tubeGeo, new ShaderMaterial({ vertexShader: tubeVertex, fragmentShader: tubeFragment, uniforms: tubeUniforms }));
+  const halos = new Mesh(
+    haloGeo,
+    new ShaderMaterial({
+      vertexShader: haloVertex,
+      fragmentShader: haloFragment,
+      uniforms: tubeUniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: dark ? AdditiveBlending : NormalBlending,
+    }),
+  );
+  halos.renderOrder = 3;
+
+  // Entries: a point at every slot; the record decides which show.
+  const slotStart: number[] = [];
+  const slotPos: Vector3[] = [];
+  const slotMain: boolean[] = [];
+  fig.slots.forEach((list) => {
+    slotStart.push(slotPos.length);
+    for (const s of list) {
+      slotPos.push(s.p);
+      slotMain.push(s.main);
+    }
+  });
+  const NS = slotPos.length;
+  const slotEntry = new Int32Array(NS).fill(-1);
+  const slotMatch = new Uint8Array(NS);
+  const pr = rng(500);
+  const slotAlpha = Float32Array.from({ length: NS }, () => 0.45 + pr() * 0.5);
+  const eg = new BufferGeometry();
+  const ePos = new Float32Array(NS * 3);
+  slotPos.forEach((p, i) => ePos.set([p.x, p.y, p.z], i * 3));
+  eg.setAttribute('position', new BufferAttribute(ePos, 3));
+  const eAttr = (name: string) => {
+    const a = new BufferAttribute(new Float32Array(NS), 1);
+    eg.setAttribute(name, a);
+    return a;
+  };
+  const aSize = eAttr('aSize');
+  const aCore = eAttr('aCore');
+  const aHalo = eAttr('aHalo');
+  const aMix = eAttr('aMix');
+  const aAlpha = eAttr('aAlpha');
+  const entries = new Points(
+    eg,
+    new ShaderMaterial({
+      vertexShader: entryVertex,
+      fragmentShader: entryFragment,
+      transparent: true,
+      depthWrite: false,
+      uniforms: { uDpr, uPoint: { value: theme.point }, uAccent: { value: theme.accent } },
+    }),
+  );
+  entries.renderOrder = 2;
+
+  // Light effects: a glow in each lobe on each side (10), then the spark and its two rings (3).
+  const NF = LOBES.length * 2 + 3;
+  const fg = new BufferGeometry();
+  const fPos = new Float32Array(NF * 3);
+  const fKind = new Float32Array(NF);
+  const fPhase = new Float32Array(NF);
+  LOBES.forEach((_, lobe) => {
+    const [x, y, z] = LOBE_GLOW[lobe]!;
+    [1, -1].forEach((s, k) => {
+      const i = lobe * 2 + k;
+      fPos.set([s * x, y, z], i * 3);
+      fPhase[i] = s + lobe * 1.3;
+    });
+  });
+  const SPARK = LOBES.length * 2;
+  fKind.set([1, 2, 2], SPARK);
+  fPhase.set([0, 0, 0.5], SPARK);
+  const fPosAttr = new BufferAttribute(fPos, 3);
+  const fSize = new BufferAttribute(new Float32Array(NF), 1);
+  fg.setAttribute('position', fPosAttr);
+  fg.setAttribute('aKind', new BufferAttribute(fKind, 1));
+  fg.setAttribute('aSize', fSize);
+  fg.setAttribute('aPhase', new BufferAttribute(fPhase, 1));
+  const fx = new Points(
+    fg,
+    new ShaderMaterial({
+      vertexShader: fxVertex,
+      fragmentShader: fxFragment,
+      transparent: true,
+      depthWrite: false,
+      blending: dark ? AdditiveBlending : NormalBlending,
+      uniforms: { uDpr, uProj, uMaxPoint: { value: maxPoint }, uAccent: { value: theme.accent }, uSpark: { value: theme.spark }, uTime, uMotion, uGlow },
+    }),
+  );
+  fx.renderOrder = 4;
+  fx.frustumCulled = false;
+  entries.frustumCulled = false;
+  scene.add(tubes, entries, halos, fx, glassBack, glassFront);
+
+  // What each tube vertex belongs to, to light it.
+  const tubeGroup = Int16Array.from(fig.tubes.group);
+  const haloGroup = Int16Array.from(fig.halos.group);
+  const tubeY = Float32Array.from({ length: fig.tubes.n }, (_, i) => fig.tubes.pos[i * 3 + 1]!);
+  const haloY = Float32Array.from({ length: fig.halos.n }, (_, i) => fig.halos.pos[i * 3 + 1]!);
+
+  // ---- Camera and controls. setViewOffset moves the figure's projected centre into the space the panels leave,
+  // without moving the orbit target, so it still turns about its own middle.
+  const camera = new PerspectiveCamera(FOV, 1, 0.1, 100);
+  let fitDist = 13;
+  const controls = new OrbitControls(camera, canvas);
+  controls.target.copy(TARGET);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.enablePan = false;
+  controls.rotateSpeed = 0.6;
+  controls.zoomSpeed = 0.7;
+  controls.minPolarAngle = 0.24 * Math.PI;
+  controls.maxPolarAngle = 0.6 * Math.PI;
+  controls.autoRotate = motion;
+  controls.autoRotateSpeed = 0.45;
+  const placeCamera = (view: { az: number; el: number }, dist: number) => {
+    camera.position.setFromSpherical(new Spherical(dist, ((90 - view.el) * Math.PI) / 180, (view.az * Math.PI) / 180)).add(TARGET);
+    camera.lookAt(TARGET);
+  };
+
+  let W = 1;
+  let H = 1;
+  let insetTop = 0;
+  let insetRight = 0;
+  let dprScale = 1;
+  let first = true;
+  const currentDpr = () => Math.min(window.devicePixelRatio || 1, 2) * dprScale;
+  const tanHalf = Math.tan((FOV * Math.PI) / 360);
+  function layout() {
+    W = Math.max(1, stage.clientWidth);
+    H = Math.max(1, stage.clientHeight);
+    const A = 120;
+    const fullW = W + 2 * A;
+    const fullH = H + 2 * A;
+    renderer.setPixelRatio(currentDpr());
+    renderer.setSize(W, H, false);
+    uDpr.value = renderer.getPixelRatio();
+    const availW = Math.max(160, W - insetRight);
+    const availH = Math.max(160, H - insetTop);
+    camera.aspect = fullW / fullH;
+    camera.setViewOffset(fullW, fullH, fullW / 2 - availW / 2, fullH / 2 - (insetTop + availH / 2), W, H);
+    camera.updateProjectionMatrix();
+    uProj.value = fullH / (2 * tanHalf);
+    const oldFit = fitDist;
+    fitDist = Math.max(FIT_H / ((2 * tanHalf * availH) / fullH), FIT_W / ((2 * tanHalf * availW) / fullH));
+    controls.minDistance = fitDist * 0.45;
+    controls.maxDistance = fitDist * 1.6;
+    if (first) placeCamera(VIEWS.front, fitDist);
+    else camera.position.sub(TARGET).multiplyScalar(fitDist / oldFit).add(TARGET);
+    first = false;
+    labelLayer.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    invalidate();
+  }
+
+  // ---- Labels: areas beside their lobes (with leader lines), hub names at the nerves' tips. Lit ones win collisions.
+  const fontFamily = getComputedStyle(labelLayer).fontFamily;
+  const measure = document.createElement('canvas').getContext('2d');
+  const textWidth = (txt: string, weight: number, size: number) => {
+    if (!measure) return txt.length * size * 0.55;
+    measure.font = `${weight} ${size}px ${fontFamily}`;
+    return measure.measureText(txt).width;
+  };
+  let labels: Label[] = [];
+  let model: NeuralModel | null = null;
+  let light: NeuralLight | null = null;
+  let litIds: Set<number> | null = null;
+  let sparkEntry: number | null = null;
+  let sparkNerve = -1;
+
+  function buildLabels() {
+    labelLayer.replaceChildren();
+    labels = [];
+    if (!model) return;
+    model.areas.forEach((area, lobe) => {
+      const line = document.createElementNS(SVGNS, 'path');
+      line.setAttribute('class', 'nl-leader');
+      const dot = document.createElementNS(SVGNS, 'circle');
+      dot.setAttribute('r', '1.8');
+      dot.setAttribute('class', 'nl-dot');
+      const text = document.createElementNS(SVGNS, 'text');
+      text.textContent = shorten(area.name, 22);
+      text.setAttribute('class', 'nl-area');
+      labelLayer.append(line, dot, text);
+      labels.push({ kind: 'area', index: lobe, text, line, dot, w: textWidth(text.textContent, 600, 12.5), size: 12.5, prio: 2 });
+    });
+    for (const n of model.nerves) {
+      if (!n.name) continue;
+      const text = document.createElementNS(SVGNS, 'text');
+      text.textContent = shorten(n.name, 24);
+      text.setAttribute('class', 'nl-nerve');
+      labelLayer.append(text);
+      labels.push({ kind: 'nerve', index: n.index, text, w: textWidth(text.textContent, 600, 11.5), size: 11.5, prio: 3 });
+    }
+    styleLabels();
+  }
+
+  function styleLabels() {
+    for (const L of labels) {
+      const lit = L.kind === 'area' ? !!light?.lobes[L.index] : !!light?.nerves[L.index] || L.index === sparkNerve;
+      L.text.classList.toggle('lit', lit);
+      L.dot?.classList.toggle('lit', lit);
+      L.prio = L.kind === 'area' ? (lit ? 1 : 2) : lit ? 0 : 3;
+    }
+    labels.sort((a, b) => a.prio - b.prio);
+  }
+
+  const tmp = v3(0, 0, 0);
+  const toScreen = (p: Vector3): [number, number, number] => {
+    tmp.copy(p).project(camera);
+    return [(tmp.x + 1) * 0.5 * W, (1 - tmp.y) * 0.5 * H, tmp.z];
+  };
+  type Box = [number, number, number, number];
+  const overlaps = (a: Box, b: Box) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  const boxFor = (x: number, y: number, w: number, anchor: string, size: number): Box => {
+    const x0 = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2;
+    return [x0 - 2, y - size + 1, x0 + w + 2, y + 4];
+  };
+  const inView = (b: Box) => b[0] > 4 && b[1] > 4 && b[2] < W - 4 && b[3] < H - 4;
+  const place = (el: SVGTextElement, x: number, y: number, anchor: string) => {
+    el.setAttribute('x', x.toFixed(1));
+    el.setAttribute('y', y.toFixed(1));
+    el.setAttribute('text-anchor', anchor);
+  };
+
+  function updateLabels() {
+    const s = stage.getBoundingClientRect();
+    const panels: Box[] = o.panels().map((el) => {
+      const r = el.getBoundingClientRect();
+      return [r.left - s.left - 6, r.top - s.top - 6, r.right - s.left + 6, r.bottom - s.top + 6];
+    });
+    const placed: Box[] = [];
+    const camX = camera.position.x - TARGET.x;
+    const blend = Math.max(-1, Math.min(1, (camX / camera.position.distanceTo(TARGET)) * 2.5));
+    const bb: Box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const p of fig.outline) {
+      const [x, y] = toScreen(p);
+      bb[0] = Math.min(bb[0], x);
+      bb[1] = Math.min(bb[1], y);
+      bb[2] = Math.max(bb[2], x);
+      bb[3] = Math.max(bb[3], y);
+    }
+    const fits = (box: Box) => inView(box) && !panels.some((p) => overlaps(box, p)) && !placed.some((p) => overlaps(box, p));
+    for (const L of labels) {
+      let done = false;
+      if (L.kind === 'area') {
+        const at = AREA_AT[L.index]!;
+        const [px, py] = toScreen(v3(Math.abs(at[0]) * blend, at[1], at[2]));
+        const firstSide = px >= (bb[0] + bb[2]) / 2 ? 1 : -1;
+        search: for (const side of [firstSide, -firstSide]) {
+          for (const dy of [0, 16, -16, 32, -32, 48, -48]) {
+            const lx = side > 0 ? bb[2] + 18 : bb[0] - 18;
+            const ly = py + dy + 4;
+            const anchor = side > 0 ? 'start' : 'end';
+            const box = boxFor(lx, ly, L.w, anchor, L.size);
+            if (!fits(box)) continue;
+            place(L.text, lx, ly, anchor);
+            L.line!.setAttribute('d', `M${px.toFixed(1)},${py.toFixed(1)}L${(lx - side * 5).toFixed(1)},${(ly - 4).toFixed(1)}`);
+            L.dot!.setAttribute('cx', px.toFixed(1));
+            L.dot!.setAttribute('cy', py.toFixed(1));
+            placed.push(box);
+            done = true;
+            break search;
+          }
+        }
+        L.line!.style.display = done ? '' : 'none';
+        L.dot!.style.display = done ? '' : 'none';
+      } else {
+        const pts = fig.mains[L.index]!;
+        const m = pts.length;
+        for (const f of [1, 0.86, 0.72, 0.58]) {
+          const k = Math.max(1, Math.round((m - 1) * f));
+          const [tx, ty, tz] = toScreen(pts[k]!);
+          if (tz > 1) continue;
+          const [qx, qy] = toScreen(pts[k - 1]!);
+          let dx = tx - qx;
+          let dy = ty - qy;
+          const d = Math.hypot(dx, dy) || 1;
+          dx /= d;
+          dy /= d;
+          let lx: number;
+          let ly: number;
+          let anchor: string;
+          if (f === 1 && Math.abs(dy) < 0.8) {
+            lx = tx + dx * 8;
+            ly = ty + 4 + dy * 6;
+            anchor = dx >= 0 ? 'start' : 'end';
+          } else if (f === 1) {
+            lx = tx;
+            ly = ty + (dy > 0 ? 15 : -7);
+            anchor = 'middle';
+          } else {
+            lx = tx;
+            ly = ty - 7;
+            anchor = 'middle';
+          }
+          const box = boxFor(lx, ly, L.w, anchor, L.size);
+          if (!fits(box)) continue;
+          place(L.text, lx, ly, anchor);
+          placed.push(box);
+          done = true;
+          break;
+        }
+      }
+      L.text.style.display = done ? '' : 'none';
+    }
+  }
+
+  // ---- What the record lights.
+  function applyLight() {
+    if (!model) return;
+    light = lightModel(model, litIds);
+    const L = light;
+    const litFor = (group: Int16Array, ys: Float32Array, out: Float32Array) => {
+      const cordTo = L.deepest >= 0 ? levelY(L.deepest) - 0.05 : Infinity;
+      for (let v = 0; v < group.length; v++) {
+        const g = group[v]!;
+        let lit = 0;
+        if (g >= 0) lit = L.nerves[g] || g === sparkNerve ? 1 : 0;
+        else if (g === CORD) lit = ys[v]! >= cordTo ? 1 : 0;
+        else if (g <= TRACT) lit = L.lobes[TRACT - g] ? 1 : 0;
+        out[v] = lit;
+      }
+    };
+    const tl = tubeGeo.getAttribute('aLit') as BufferAttribute;
+    litFor(tubeGroup, tubeY, tl.array as Float32Array);
+    tl.needsUpdate = true;
+    const hl = haloGeo.getAttribute('aLit') as BufferAttribute;
+    litFor(haloGroup, haloY, hl.array as Float32Array);
+    hl.needsUpdate = true;
+    uLit.value.set(L.lobes[0], L.lobes[1], L.lobes[2], L.lobes[3]);
+    uLitCbl.value = L.lobes[4];
+    LOBES.forEach((_, lobe) => {
+      const size = L.lobes[lobe] ? LOBE_GLOW[lobe]![3] : 0;
+      fSize.setX(lobe * 2, size);
+      fSize.setX(lobe * 2 + 1, size);
+    });
+    fSize.needsUpdate = true;
+
+    // Which entry each slot shows: matches spread along their nerve, then the newest of the rest.
+    slotEntry.fill(-1);
+    slotMatch.fill(0);
+    for (const n of model.nerves) {
+      const count = fig.slots[n.index]!.length;
+      const filled = fillSlots(n.entries, litIds, count);
+      const nerveLit = !!L.nerves[n.index] || n.index === sparkNerve;
+      for (let k = 0; k < count; k++) {
+        const i = slotStart[n.index]! + k;
+        const id = filled[k]!;
+        slotEntry[i] = id;
+        const match = id >= 0 && !!litIds?.has(id);
+        slotMatch[i] = match ? 1 : 0;
+        if (id < 0) {
+          aSize.setX(i, 0);
+          aAlpha.setX(i, 0);
+          aHalo.setX(i, 0);
+        } else if (match) {
+          aSize.setX(i, 15);
+          aCore.setX(i, 2.6);
+          aHalo.setX(i, 0.18);
+          aMix.setX(i, 1);
+          aAlpha.setX(i, 1);
+        } else {
+          const r = slotMain[i] ? 1.45 : 1.1;
+          aSize.setX(i, 2 * r + 3);
+          aCore.setX(i, r);
+          aHalo.setX(i, 0);
+          aMix.setX(i, nerveLit ? 1 : 0);
+          aAlpha.setX(i, slotAlpha[i]!);
+        }
+      }
+    }
+    for (const a of [aSize, aCore, aHalo, aMix, aAlpha]) a.needsUpdate = true;
+    placeSpark();
+    styleLabels();
+    invalidate();
+  }
+
+  function placeSpark() {
+    const on = sparkEntry !== null;
+    let at = fig.cordTop;
+    if (on) {
+      const i = slotEntry.indexOf(sparkEntry!);
+      if (i >= 0) at = slotPos[i]!;
+    }
+    for (let k = 0; k < 3; k++) fPosAttr.setXYZ(SPARK + k, at.x, at.y, at.z);
+    fPosAttr.needsUpdate = true;
+    fSize.setX(SPARK, on ? 40 : 0);
+    fSize.setX(SPARK + 1, on ? 64 : 0);
+    fSize.setX(SPARK + 2, on ? 64 : 0);
+    fSize.needsUpdate = true;
+  }
+
+  // ---- Hover: the nearest shown entry within 10 px gets a small label; a click on it opens it.
+  let hoverAt: [number, number] | null = null;
+  let hovered = -1;
+  function updateHover() {
+    hovered = -1;
+    if (!hoverAt) {
+      tip.hidden = true;
+      return;
+    }
+    let best = -1;
+    let bestD = 100;
+    for (let i = 0; i < NS; i++) {
+      if (slotEntry[i]! < 0) continue;
+      const [x, y, z] = toScreen(slotPos[i]!);
+      if (z > 1) continue;
+      const d = (x - hoverAt[0]) ** 2 + (y - hoverAt[1]) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    if (best < 0) {
+      tip.hidden = true;
+      canvas.style.cursor = '';
+      return;
+    }
+    hovered = slotEntry[best]!;
+    const [x, y] = toScreen(slotPos[best]!);
+    const [a, b] = o.describe(hovered, !!slotMatch[best]);
+    const lines = tip.children;
+    if (lines[0]) lines[0].textContent = a;
+    if (lines[1]) lines[1].textContent = b;
+    const left = Math.min(Math.round(x + 10), W - 250);
+    tip.style.transform = `translate(${Math.max(4, left)}px, ${Math.max(4, Math.round(y - 40))}px)`;
+    tip.hidden = false;
+    canvas.style.cursor = 'pointer';
+  }
+  let downAt: [number, number] | null = null;
+  const onMove = (ev: PointerEvent) => {
+    if (ev.buttons) {
+      hoverAt = null;
+      tip.hidden = true;
+      return;
+    }
+    const r = canvas.getBoundingClientRect();
+    hoverAt = [ev.clientX - r.left, ev.clientY - r.top];
+    updateHover();
+  };
+  const onLeave = () => {
+    hoverAt = null;
+    hovered = -1;
+    tip.hidden = true;
+  };
+  const onDown = (ev: PointerEvent) => {
+    downAt = [ev.clientX, ev.clientY];
+  };
+  const onUp = (ev: PointerEvent) => {
+    if (!downAt) return;
+    const still = Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) < 4;
+    downAt = null;
+    if (!still) return;
+    const r = canvas.getBoundingClientRect();
+    hoverAt = [ev.clientX - r.left, ev.clientY - r.top];
+    updateHover();
+    if (hovered >= 0) o.onOpen(hovered);
+  };
+
+  // ---- Fly to a view (double-click resets).
+  let tween: Tween | null = null;
+  const curSpherical = () => new Spherical().setFromVector3(camera.position.clone().sub(TARGET));
+  function flyTo(view: { az: number; el: number }, ms = 900) {
+    const from = curSpherical();
+    const to = new Spherical(fitDist, ((90 - view.el) * Math.PI) / 180, (view.az * Math.PI) / 180);
+    const dTheta = ((((to.theta - from.theta + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+    tween = { t0: performance.now(), ms, from, dTheta, dPhi: to.phi - from.phi, dR: to.radius - from.radius, linear: false };
+    invalidate();
+  }
+  function stepTween(now: number): boolean {
+    if (!tween) return false;
+    const k = Math.min(1, (now - tween.t0) / tween.ms);
+    const e = tween.linear ? k : k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
+    camera.position.setFromSpherical(new Spherical(tween.from.radius + tween.dR * e, tween.from.phi + tween.dPhi * e, tween.from.theta + tween.dTheta * e)).add(TARGET);
+    camera.lookAt(TARGET);
+    if (k >= 1) {
+      const done = tween.done;
+      tween = null;
+      done?.();
+    }
+    return true;
+  }
+  const onDbl = () => {
+    controls.autoRotate = false;
+    flyTo(VIEWS.front);
+  };
+  const onStart = () => {
+    controls.autoRotate = false;
+    tween = null;
+    hoverAt = null;
+    tip.hidden = true;
+  };
+  const onChange = () => invalidate();
+
+  // ---- The loop: render on demand, and keep going only while something moves. Pulses alone run at 30 fps.
+  let raf = 0;
+  let dirty = true;
+  let last = 0;
+  let lastRender = 0;
+  let visible = !document.hidden;
+  let inFrame = false;
+  let frames = 0;
+  let disposed = false;
+  const t0 = performance.now();
+  const q = { level: 0, sum: 0, n: 0, since: 0, avg: 0 };
+  function invalidate() {
+    dirty = true;
+    if (!raf && !inFrame && visible && !disposed) raf = requestAnimationFrame(frame);
+  }
+  function render(now: number) {
+    uTime.value = (now - t0) / 1000;
+    renderer.render(scene, camera);
+    updateLabels();
+    if (hoverAt) updateHover();
+    lastRender = now;
+    frames++;
+  }
+  function stepQuality() {
+    q.level += 1;
+    const d = Math.min(window.devicePixelRatio || 1, 2);
+    if (q.level === 1) {
+      halos.visible = false;
+      uGlow.value = 0.45;
+    } else if (q.level === 2) dprScale = Math.min(1, 1 / d);
+    else if (q.level === 3) dprScale = 0.75 / d;
+    else if (q.level === 4) {
+      controls.autoRotate = false;
+      motion = false;
+      uPulse.value = 0;
+      uMotion.value = 0;
+    }
+    if (q.level === 2 || q.level === 3) layout();
+  }
+  const anyLight = () => !!light && (light.nerves.some((x) => x) || light.lobes.some((x) => x)) || sparkEntry !== null;
+  function frame(now: number) {
+    raf = 0;
+    inFrame = true;
+    const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
+    if (last && ADAPTIVE && q.level < 4) {
+      if (!q.since) q.since = now;
+      q.sum += now - last;
+      q.n += 1;
+      if (now - q.since > 2000) {
+        q.avg = q.sum / q.n;
+        if (q.avg > 22) stepQuality();
+        q.sum = 0;
+        q.n = 0;
+        q.since = now;
+      }
+    }
+    last = now;
+    const moved = stepTween(now) || controls.update(dt);
+    const animating = motion && anyLight();
+    if (moved || dirty || (animating && now - lastRender >= 32)) {
+      render(now);
+      dirty = false;
+    }
+    inFrame = false;
+    if (!visible || disposed) {
+      last = 0;
+      return;
+    }
+    if (moved || animating || controls.autoRotate || tween || dirty) raf = requestAnimationFrame(frame);
+    else {
+      last = 0;
+      q.sum = 0;
+      q.n = 0;
+      q.since = 0;
+    }
+  }
+  const onVisibility = () => {
+    visible = !document.hidden;
+    if (!visible && raf) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
+    last = 0;
+    q.sum = 0;
+    q.n = 0;
+    q.since = 0;
+    if (visible) invalidate();
+  };
+  const onMotion = () => {
+    motion = !motionQuery.matches && q.level < 4;
+    uPulse.value = motion ? 1 : 0;
+    uMotion.value = motion ? 1 : 0;
+    if (!motion) controls.autoRotate = false;
+    invalidate();
+  };
+  const onLost = (ev: Event) => {
+    ev.preventDefault();
+    o.onLost();
+  };
+
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerleave', onLeave);
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('dblclick', onDbl);
+  canvas.addEventListener('webglcontextlost', onLost);
+  controls.addEventListener('start', onStart);
+  controls.addEventListener('change', onChange);
+  document.addEventListener('visibilitychange', onVisibility);
+  motionQuery.addEventListener('change', onMotion);
+  const resize = new ResizeObserver(() => layout());
+  resize.observe(stage);
+  layout();
+  q.since = performance.now();
+  // A software renderer (SwiftShader or llvmpipe, where there is no graphics card to draw with, as in a virtual machine)
+  // takes about a tenth of a second for each frame, and the page waits on every one. There the figure starts at the
+  // lowest quality: still, at a lower resolution, drawn only when something changes.
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const rendererName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown';
+  if (ADAPTIVE && /swiftshader|llvmpipe|softpipe|software/i.test(rendererName)) while (q.level < 4) stepQuality();
+
+  const geometryBytes = [fig.brain, tubeGeo, haloGeo, eg, fg].reduce((sum, g) => {
+    let b = g.index ? g.index.array.byteLength : 0;
+    for (const a of Object.values(g.attributes)) b += (a as BufferAttribute).array.byteLength;
+    return sum + b;
+  }, 0);
+
+  const api: NeuralScene = {
+    setModel(m) {
+      model = m;
+      buildLabels();
+      sparkNerve = sparkEntry !== null ? (m.nerveOf.get(sparkEntry) ?? -1) : -1;
+      applyLight();
+    },
+    setLight(ids) {
+      litIds = ids && ids.size ? ids : null;
+      applyLight();
+    },
+    setSpark(entry) {
+      sparkEntry = entry;
+      sparkNerve = entry !== null && model ? (model.nerveOf.get(entry) ?? -1) : -1;
+      applyLight();
+    },
+    setInsets(top, right) {
+      if (top === insetTop && right === insetRight) return;
+      insetTop = top;
+      insetRight = right;
+      layout();
+    },
+    setView(name) {
+      controls.autoRotate = false;
+      tween = null;
+      placeCamera(VIEWS[name] ?? VIEWS.front, fitDist);
+      controls.update(0);
+      render(performance.now());
+    },
+    turntable(seconds = 7, degrees = 360) {
+      controls.autoRotate = false;
+      return new Promise<void>((resolve) => {
+        tween = { t0: performance.now(), ms: seconds * 1000, from: curSpherical(), dTheta: (degrees * Math.PI) / 180, dPhi: 0, dR: 0, linear: true, done: resolve };
+        invalidate();
+      });
+    },
+    stats() {
+      render(performance.now());
+      const info = renderer.info;
+      return {
+        triangles: info.render.triangles,
+        calls: info.render.calls,
+        geometryBytes,
+        genMs: Math.round(fig.genMs),
+        slots: NS,
+        shown: slotEntry.reduce((n, id) => n + (id >= 0 ? 1 : 0), 0),
+        pixelRatio: renderer.getPixelRatio(),
+        quality: q.level,
+        frameMsAvg: q.avg,
+        frames,
+        renderer: rendererName,
+      };
+    },
+    dispose() {
+      disposed = true;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerleave', onLeave);
+      canvas.removeEventListener('pointerdown', onDown);
+      canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('dblclick', onDbl);
+      canvas.removeEventListener('webglcontextlost', onLost);
+      document.removeEventListener('visibilitychange', onVisibility);
+      motionQuery.removeEventListener('change', onMotion);
+      resize.disconnect();
+      controls.dispose();
+      // The figure's geometry stays in memory for the next time the view opens; its GPU copies go with the renderer.
+      for (const g of [fig.brain, tubeGeo, haloGeo, eg, fg]) g.dispose();
+      for (const m of [glassBack, glassFront, tubes, halos, entries, fx]) (m.material as ShaderMaterial).dispose();
+      renderer.dispose();
+      labelLayer.replaceChildren();
+      if (window.skeinwiseNeural?.setView === api.setView) delete window.skeinwiseNeural;
+    },
+  };
+  window.skeinwiseNeural = { ready: true, webgl: true, setView: api.setView, turntable: api.turntable, stats: api.stats };
+  return api;
+}

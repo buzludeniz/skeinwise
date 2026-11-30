@@ -24,7 +24,9 @@ test('opens the record, finds an entry and moves between views', async ({ page }
   await firstRun.getByRole('button', { name: 'Skip for now' }).click();
   await expect(firstRun).toBeHidden();
 
-  // The brain draws into a canvas.
+  // The brain opens on the Neural view, which draws into a canvas; the switch beside it shows the Graph.
+  await expect(page.locator('.neural-view canvas')).toBeVisible();
+  await page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Graph' }).click();
   await expect(page.locator('.brain-host canvas')).toBeVisible();
 
   // Search from the command bar and open the first hit in the reader.

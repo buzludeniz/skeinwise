@@ -30,6 +30,9 @@ export interface Toast {
   tone?: 'ok' | 'error';
 }
 
+/** How the Brain draws the record: the Neural view (a nervous system in 3D) or the Graph (today's point map). */
+export type BrainMode = 'neural' | 'graph';
+
 export interface Lit {
   ids: Set<number>;
   label: string;
@@ -69,6 +72,10 @@ export interface AppState {
   isolate: string | null;
   grouping: ColourGrouping;
   layout: Layout;
+  /** The Brain opens on the Neural view; the Graph keeps every layout. Lasts the session. */
+  brainMode: BrainMode;
+  /** The newest entry since the record last loaded, which the Neural view lands as a spark until dismissed. */
+  spark: number | null;
   clip: boolean;
   compact: boolean;
   /** Bumped when the record changes, so views refetch. */
@@ -104,6 +111,8 @@ export const initialState: AppState = {
   isolate: null,
   grouping: 'source',
   layout: 'clusters',
+  brainMode: 'neural',
+  spark: null,
   clip: false,
   compact: false,
   revision: 0,
