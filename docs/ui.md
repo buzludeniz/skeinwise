@@ -113,7 +113,11 @@ The record as a nervous system in glass, in the app's theme: the glass panels an
 and change with it.
 Its controls are the Graph's, in the same places: the View switch at the top left, and at the top right the search
 and **Fit** (F), which turns the figure to face front and frames it.
-It is drawn in 3D and generated in the page; nothing but the record is loaded.
+It is drawn in 3D. The figure is the nervous system of [Z-Anatomy](https://www.z-anatomy.com), adapted (parts
+removed, decimated, the cortex's gyri grouped into lobes, its nerves matched to the view's 30) and loaded as one file
+of about 0.75 MB, `models/nervous-system.glb.gz`, when the view first opens; the record itself is the only other thing
+loaded. If that file cannot be had, the view draws the figure it builds in the page instead, and `?figure=built` in
+the address asks for that one.
 
 - **Lobes are areas:** the four biggest folders take the frontal, parietal, temporal and occipital lobes and the fifth
   the cerebellum; past five, the fifth lobe holds the rest as Other. Each is labelled.
@@ -127,12 +131,16 @@ It is drawn in 3D and generated in the page; nothing but the record is loaded.
 - **A new entry** lands as a spark at its nerve (at the top of the cord until the organiser files it), with a note to
   open it.
 - **Moving.** Drag to turn, scroll to zoom, double-click to face front, click a point to open it; hover names it. The
-  figure turns slowly. Pulses run out from the brain along every nerve and fainter ones run back in, entries flash as
+  Z-Anatomy figure is drawn at true scale, so its brain is small at first: the wheel zooms toward the pointer, and
+  **Fit** or a double-click brings the whole body back. The figure turns slowly. Pulses run out from the brain along every nerve and fainter ones run back in, entries flash as
   a pulse passes, waves of light cross the cortex and the lobes breathe; all of it is quieter while something is lit.
   A touch stops the turning, which starts again a few seconds later. It holds still when the system asks for less
   motion, when the browser draws without a graphics card, or when the tab is hidden.
 - **Reduce transparency** (macOS Accessibility, Display) makes every panel solid. A browser without WebGL2 shows a
   card that offers the Graph.
+- **Credit.** While the Z-Anatomy figure is drawn, the legend ends with its credit, as its licence (CC BY-SA 4.0)
+  asks: "Figure: Z-Anatomy, CC BY-SA 4.0, adapted: parts removed, decimated, regrouped.", each part a link (the
+  source, the licence, and the licence file beside the model that says what was changed).
 
 ### Graph
 

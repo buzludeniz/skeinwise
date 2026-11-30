@@ -27,8 +27,8 @@ galaxies around their black holes. This is 48 seconds at four times the speed; [
       Search lights the matching stars and lists them, the words marked.
     </td>
     <td width="50%" valign="top">
-      <a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/neural.mp4"><img src="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/neural.webp" alt="The Neural view: a glass brain and spinal cord with pulses running along its nerves, a search lit"></a><br>
-      The Neural view: pulses run along its nerves, a search lit (<a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/neural.mp4">MP4</a>).
+      <a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/neural.mp4"><img src="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/neural.webp" alt="The Neural view: a whole nervous system in glass, brain, cord and nerves, with pulses running along the nerves and a search lit"></a><br>
+      The Neural view: a whole nervous system, pulses running along its nerves, a search lit (<a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/neural.mp4">MP4</a>).
     </td>
   </tr>
   <tr>
@@ -62,6 +62,11 @@ galaxies around their black holes. This is 48 seconds at four times the speed; [
     </td>
   </tr>
 </table>
+
+<sub>The Neural view's figure, and so the pictures of it here, are adapted from the nervous system of
+<a href="https://www.z-anatomy.com">Z-Anatomy</a>, under
+<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> (adapted: parts removed, decimated,
+regrouped). Those pictures are shared under CC BY-SA 4.0 too.</sub>
 
 **A second brain that organises itself.** Skeinwise gathers your AI conversations, your notes and the folders you
 choose into one dated record on your own computer, and keeps it current as you work: new chats and notes come in live,
@@ -105,6 +110,7 @@ skein:
 | v1.3.0 | The Neural view: the Brain as a glass brain and spinal cord in the Graphite look, a search that lights its nerves, and the Graph one switch away |
 | v1.3.1 | The Neural view takes the app's theme and the Graph's controls, and comes alive: pulses run along its nerves and back, entries flash, and it turns again after a touch |
 | v1.4.0 | The Galaxy view: every entry a star in two galaxies that collide and merge around their black holes, one switch from Neural and the Graph. Screenshots and clips in this README |
+| Next | The Neural view draws a real nervous system: Z-Anatomy's brain, cord and nerves, adapted (CC BY-SA 4.0), with every pulse, light and label it had |
 | Later | Work tools: read-only Gmail, Google Calendar, Todoist and Slack connectors, and the rest of [Coming later](#coming-later) |
 
 ## Coming later
@@ -262,3 +268,11 @@ The screenshots and clips at the top come from the demo record: `pnpm media` mak
 ## Licence
 
 [MIT](LICENSE) © 2026 Deniz Ikili
+
+The Neural view's 3D figure is not under the MIT licence. It is adapted from the nervous system of
+[Z-Anatomy](https://www.z-anatomy.com) and shared under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), as is the original: parts removed, decimated and
+regrouped, as [web/public/models/LICENSE.txt](web/public/models/LICENSE.txt) sets out (it ships beside the model, in
+`dist/web/models/`). The pictures of the Neural view in this README show it and are shared under CC BY-SA 4.0 as well.
+The app's code stays MIT; it loads the model as a separate file. The page lists everything else it ships from others,
+with their licences, in `third-party-licenses.txt`.

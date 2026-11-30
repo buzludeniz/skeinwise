@@ -1,0 +1,48 @@
+{
+  "triangles": {
+    "brain": 144645,
+    "nerves": 126327
+  },
+  "vertices": {
+    "brain": 78696,
+    "nerves": 67088
+  },
+  "bytes": {
+    "plain": 3748944,
+    "plainGzip": 2022580,
+    "glb": 1125844,
+    "gzip": 745259
+  },
+  "decimation": {
+    "cortex": [
+      111024,
+      91231,
+      82579
+    ],
+    "cerebellum": [
+      140417,
+      81945,
+      40953
+    ],
+    "stem": [
+      56738,
+      42245,
+      21113
+    ],
+    "nerves": [
+      1195152,
+      119295
+    ]
+  },
+  "dropped": {
+    "meninges": 53880,
+    "diencephalon, basal nuclei, ventricles, basal forebrain (inside the glass)": 53305,
+    "white matter of the cerebrum (inside the glass; source licence not stated)": 281180,
+    "hippocampus (inside the glass)": 11904,
+    "brainstem nuclei, aqueduct, fourth ventricle": 31154,
+    "vestibulocochlear nerve (may come from the CC BY-NC-SA inner-ear model)": 15554,
+    "eyes": 171330,
+    "ear (inner ear CC BY-NC-SA; middle-ear parts unattributed)": 36318
+  },
+  "ms": 61572
+}

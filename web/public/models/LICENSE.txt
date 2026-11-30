@@ -1,0 +1,32 @@
+nervous-system.glb.gz, the 3D figure of the Skeinwise Neural view
+
+Made from: "NervousSystem100.fbx" by Z-Anatomy, https://www.z-anatomy.com
+  taken from github.com/LluisV/Z-Anatomy (branch PC-Version, Resources/Models/FBX/NervousSystem100.fbx),
+  the Z-Anatomy PC app by Lluis Vinent Juanico, with models from the Z-Anatomy project.
+Licence: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+  https://creativecommons.org/licenses/by-sa/4.0/
+
+This file is an adaptation of that model, and it is shared under the same licence, CC BY-SA 4.0. You may copy,
+change and share it, also commercially, if you credit Z-Anatomy as above, link the licence, say what you changed,
+and share what you make from it under CC BY-SA 4.0 too. No warranties are given.
+
+What was changed, by the Skeinwise authors, for the Neural view (docs/design/zanatomy/convert.mjs in the Skeinwise
+source does it, and docs/design/zanatomy/report.json has its numbers):
+- Parts removed. The ear and the vestibulocochlear nerve: Z-Anatomy's inner ear comes from a model under CC BY-NC-SA,
+  a NonCommercial licence, so nothing from or beside it is kept. The eyes and the meninges. Everything inside the
+  brain's surface: the cerebral white matter, the hippocampus, the diencephalon, the basal nuclei, the ventricles,
+  the cerebellum's nuclei and white matter, and the brainstem's nuclei. The labels' marker meshes.
+- Decimated. Only the brain's outer surfaces are kept, and every mesh is simplified: about 271,000 triangles in all,
+  from about 2.2 million. Positions are rounded to steps of 0.1 thousandths of the figure's units for the brain
+  and 0.3 thousandths for the nerves.
+- Regrouped. The cortex's gyri and sulci are grouped into the view's frontal, parietal, temporal and occipital lobes
+  (the limbic lobe, the insula and the sulci between lobes go to the nearest of those). The nerves are mapped to the
+  view's 30 nerves (median, ulnar, radial, musculocutaneous, seven intercostals, sciatic and tibial, common fibular,
+  femoral and saphenous, obturator; each side its own), and the rest carry the pulses without a name.
+- Redrawn and added. Every kept part stays at the size and place Z-Anatomy gives it: nothing is scaled, warped or
+  moved. The spinal cord is redrawn as a tube along the model's own cord, at its own thickness, and a thin tract is
+  added from each lobe down the brainstem.
+- Stored as glTF 2.0 (KHR_mesh_quantization, EXT_meshopt_compression), gzipped, with the view's numbers (nerve
+  levels, entry slots, label points, framing) in the file's extras.
+
+Z-Anatomy builds on other open anatomy work; see its credits at https://www.z-anatomy.com and in its repositories.

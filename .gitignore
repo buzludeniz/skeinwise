@@ -15,5 +15,7 @@ e2e/.run/
 *.key
 *.safetensors
 models/
+# ...except the Neural view's 3D figure (Z-Anatomy, CC BY-SA 4.0) and its licence, which ship with the page.
+!web/public/models/
 .demo-home/
 .demo-upload/

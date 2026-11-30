@@ -1,4 +1,5 @@
-// The Neural view's renderer: the figure from shape.ts drawn as glass and light, turned with OrbitControls, with its
+// The Neural view's renderer: the figure (the Z-Anatomy model from anatomy.ts, or the one shape.ts builds when the
+// model cannot be had) drawn as glass and light, turned with OrbitControls, with its
 // labels in an SVG layer. Loaded on demand by NeuralView, so the rest of the app never pays for it. Ported from the
 // design mock-up (docs/design/glass-neural/v3/src/neural3d.js); what changed is that the record, what is lit and
 // where the new-entry spark lands all come from the app and change while the view is open.
@@ -33,8 +34,9 @@ import {
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { fillSlots, lightModel, LOBES, type NeuralLight, type NeuralModel } from './model.ts';
-import { AREA_AT, buildFigure, CORD, FISSURE, FOLIA, FOLIA_ANGLE, GNOISE_GLSL, LOBE_GLOW, MAJORS_GLSL, TRACT, levelY, rng, v3, type Figure } from './shape.ts';
+import { fillSlots, lightModel, LOBES, nerveLevel, type NeuralLight, type NeuralModel } from './model.ts';
+import { loadAnatomy } from './anatomy.ts';
+import { buildFigure, CORD, FISSURE, FOLIA, FOLIA_ANGLE, GNOISE_GLSL, MAJORS_GLSL, TRACT, rng, v3, type Figure } from './shape.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Shaders.
@@ -63,6 +65,15 @@ const glassFragment = /* glsl */ `
     float fres = pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 2.4);
     float part = vInfo.z;
     float isCere = 1.0 - step(0.5, part), isCbl = step(0.5, part) * (1.0 - step(1.5, part));
+  #ifdef MODEL
+    // The model's parts are the cortex's gyri and sulci and the cerebellum's lobules, and vInfo.x is the distance to
+    // a part's edge: a faint line round every part (there are hundreds, so it stays faint), a stronger one along the
+    // great sulci, the gyri's crowns paler.
+    float minor = lineAA(vInfo.x, 0.26 * uDpr) * (1.0 - vInfo.w) * isCere * 0.4;
+    float crown = smoothstep(0.08, 0.6, vInfo.x) * (1.0 - vInfo.y) * isCere;
+    float major = lineAA(vInfo.x, 0.45 * uDpr) * vInfo.w * isCere * 0.85;
+    float folia = lineAA(vInfo.x, 0.26 * uDpr) * isCbl * 0.5;
+  #else
     float fold = gnoise(vWarp);
     float minor = lineAA(fold, 0.32 * uDpr) * vInfo.y * isCere;
     float crown = smoothstep(0.06, 0.32, abs(fold)) * vInfo.y * isCere;
@@ -74,6 +85,7 @@ const glassFragment = /* glsl */ `
     float fp = phi / ${FOLIA_ANGLE.toFixed(3)};
     float folia = (1.0 - smoothstep(0.3 * uDpr, 0.3 * uDpr + 1.0, abs(fract(fp) - 0.5) / max(fwidth(fp), 1e-6)))
       * isCbl * vInfo.y * smoothstep(0.17, 0.22, hr);
+  #endif
     float lit = clamp(dot(vLobe, uLit) * isCere + isCbl * uLitCbl, 0.0, 1.0);
     vec3 col = mix(uBrain, uEdge, fres);
     float a = uBody + uRim * fres;
@@ -102,16 +114,17 @@ const tubeVertex = /* glsl */ `
     gl_Position = projectionMatrix * mv;
   }`;
 
-// Halos are built round every tube: a lit one glows all along, the rest only round their pulses. With the pulses off, an
+// Halos are built round every tube (or, for the model, are its nerves pushed out by uInflate): a lit one glows all
+// along, the rest only round their pulses. With the pulses off, an
 // unlit one's triangles are moved outside the clip volume, so they cost nothing.
 const haloVertex = /* glsl */ `
   attribute float aLit; attribute float aPath; attribute float aTone; attribute float aSeed;
-  uniform float uPulse;
+  uniform float uPulse, uInflate;
   varying float vLit; varying float vPath; varying float vTone; varying float vSeed; varying vec3 vN; varying vec3 vV;
   void main() {
     vLit = aLit; vPath = aPath; vTone = aTone; vSeed = aSeed;
     if (aLit < 0.5 && uPulse < 0.5) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); vN = vec3(0.0, 0.0, 1.0); vV = vN; return; }
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vec4 mv = modelViewMatrix * vec4(position + normal * uInflate, 1.0);
     vN = normalize(normalMatrix * normal); vV = -mv.xyz;
     gl_Position = projectionMatrix * mv;
   }`;
@@ -238,10 +251,26 @@ const fxFragment = /* glsl */ `
   }`;
 
 // ---------------------------------------------------------------------------------------------------------------
-// The figure is the same for every record, so it is built once a page and kept: reopening the view is instant.
+// The figure is the same for every record, so it is loaded (or built) once a page and kept: reopening the view is
+// instant. The Z-Anatomy model comes first; if it cannot be fetched or read, the built figure stands in, and
+// ?figure=built asks for that one.
 
-let figure: Figure | null = null;
-const getFigure = (): Figure => (figure ??= buildFigure());
+let built: Figure | null = null;
+const getFigure = (): Figure => (built ??= buildFigure());
+let loading: Promise<Figure> | null = null;
+
+/** The figure the view draws. Never rejects: on any failure it is the built one. */
+export function loadFigure(): Promise<Figure> {
+  return (loading ??= (async () => {
+    if (new URLSearchParams(location.search).get('figure') === 'built') return getFigure();
+    try {
+      return await loadAnatomy();
+    } catch (err) {
+      console.warn('Neural view: the anatomy model did not load, so the built figure stands in.', err);
+      return getFigure();
+    }
+  })());
+}
 
 // CSS colours, read as the browser resolves them, kept as they are (no colour management).
 const colourProbe = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
@@ -288,9 +317,13 @@ export interface NeuralSceneOptions {
   describe(entry: number, match: boolean): [string, string];
   onOpen(entry: number): void;
   onLost(): void;
+  /** The figure to draw (loadFigure gives it); without one, the built figure. */
+  figure?: Figure;
 }
 
 export interface NeuralStats {
+  /** Which figure is drawn: the Z-Anatomy model, or the built one. */
+  figure: Figure['kind'];
   triangles: number;
   calls: number;
   geometryBytes: number;
@@ -329,10 +362,9 @@ const IDLE_LIT = 0.3;
 /** How long the figure is left alone before it turns again. */
 const RESUME_MS = 6000;
 const VIEWS = { front: { az: -32, el: 14 }, side: { az: 90, el: 10 }, back: { az: 158, el: 28 } };
+/** The Z-Anatomy figure is a true human body, so its front view faces front, upright, turned only a little. */
+const MODEL_VIEWS = { ...VIEWS, front: { az: -12, el: 4 } };
 const FOV = 28;
-const FIT_H = 5.35;
-const FIT_W = 3.6;
-const TARGET = v3(0, -1.64, -0.2);
 const SVGNS = 'http://www.w3.org/2000/svg';
 
 interface Label {
@@ -350,6 +382,8 @@ interface Tween {
   t0: number;
   ms: number;
   from: Spherical;
+  /** Where the orbit centre was: a tween brings it back to the figure's middle (zooming to the cursor moves it). */
+  fromTarget: Vector3;
   dTheta: number;
   dPhi: number;
   dR: number;
@@ -387,7 +421,10 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
 
   // The theme's colours are shared by the materials below, so restyle() changes them in place.
   const theme = readTheme(stage);
-  const fig = getFigure();
+  const fig = o.figure ?? getFigure();
+  const TARGET = fig.target;
+  const FIT_H = fig.fitH;
+  const FIT_W = fig.fitW;
   const scene = new Scene();
   const uDpr = { value: 1 };
   const uTime = { value: 0 };
@@ -406,6 +443,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     new ShaderMaterial({
       vertexShader: glassVertex,
       fragmentShader: glassFragment,
+      defines: fig.kind === 'z-anatomy' ? { MODEL: '' } : {},
       transparent: true,
       depthWrite: false,
       side,
@@ -434,14 +472,15 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   glassFront.renderOrder = 6;
 
   const tubeGeo = fig.tubes.geometry();
-  const haloGeo = fig.halos.geometry();
+  const shared = fig.haloInflate > 0; // the halos are the tubes, pushed out in the shader
+  const haloGeo = shared ? tubeGeo : fig.halos.geometry();
   // A seed for each nerve, so the pulses running back in reach each one at its own times.
   const seedOf = (g: number) => {
     const x = Math.sin(g * 12.9898 + 1.7) * 43758.5453;
     return x - Math.floor(x);
   };
   tubeGeo.setAttribute('aSeed', new BufferAttribute(Float32Array.from(fig.tubes.group, seedOf), 1));
-  haloGeo.setAttribute('aSeed', new BufferAttribute(Float32Array.from(fig.halos.group, seedOf), 1));
+  if (!shared) haloGeo.setAttribute('aSeed', new BufferAttribute(Float32Array.from(fig.halos.group, seedOf), 1));
   const tubeUniforms = {
     uNerve: { value: theme.nerve },
     uNerve2: { value: theme.nerve2 },
@@ -451,6 +490,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     uPulse,
     uIdle,
     uGlow,
+    uInflate: { value: fig.haloInflate },
   };
   const tubes = new Mesh(tubeGeo, new ShaderMaterial({ vertexShader: tubeVertex, fragmentShader: tubeFragment, uniforms: tubeUniforms }));
   const halos = new Mesh(
@@ -518,7 +558,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   const fKind = new Float32Array(NF);
   const fPhase = new Float32Array(NF);
   LOBES.forEach((_, lobe) => {
-    const [x, y, z] = LOBE_GLOW[lobe]!;
+    const [x, y, z] = fig.lobeGlow[lobe]!;
     [1, -1].forEach((s, k) => {
       const i = lobe * 2 + k;
       fPos.set([s * x, y, z], i * 3);
@@ -532,8 +572,8 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   const fSize = new BufferAttribute(new Float32Array(NF), 1);
   const fLevel = new BufferAttribute(new Float32Array(NF), 1);
   LOBES.forEach((_, lobe) => {
-    fSize.setX(lobe * 2, LOBE_GLOW[lobe]![3]);
-    fSize.setX(lobe * 2 + 1, LOBE_GLOW[lobe]![3]);
+    fSize.setX(lobe * 2, fig.lobeGlow[lobe]![3]);
+    fSize.setX(lobe * 2 + 1, fig.lobeGlow[lobe]![3]);
   });
   fg.setAttribute('position', fPosAttr);
   fg.setAttribute('aLevel', fLevel);
@@ -582,9 +622,9 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
 
   // What each tube vertex belongs to, to light it.
   const tubeGroup = Int16Array.from(fig.tubes.group);
-  const haloGroup = Int16Array.from(fig.halos.group);
+  const haloGroup = shared ? tubeGroup : Int16Array.from(fig.halos.group);
   const tubeY = Float32Array.from({ length: fig.tubes.n }, (_, i) => fig.tubes.pos[i * 3 + 1]!);
-  const haloY = Float32Array.from({ length: fig.halos.n }, (_, i) => fig.halos.pos[i * 3 + 1]!);
+  const haloY = shared ? tubeY : Float32Array.from({ length: fig.halos.n }, (_, i) => fig.halos.pos[i * 3 + 1]!);
 
   // ---- Camera and controls. setViewOffset moves the figure's projected centre into the space the panels leave,
   // without moving the orbit target, so it still turns about its own middle.
@@ -601,6 +641,11 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   controls.maxPolarAngle = 0.6 * Math.PI;
   controls.autoRotate = motion;
   controls.autoRotateSpeed = 0.8; // a turn in about 75 seconds
+  // The Z-Anatomy figure's brain is as small as a real one beside the body, so the wheel zooms towards the cursor and
+  // comes in close enough to fill the view with the head; Fit and a double-click bring the whole body back.
+  const trueScale = fig.kind === 'z-anatomy';
+  controls.zoomToCursor = trueScale;
+  const views = trueScale ? MODEL_VIEWS : VIEWS;
   const placeCamera = (view: { az: number; el: number }, dist: number) => {
     camera.position.setFromSpherical(new Spherical(dist, ((90 - view.el) * Math.PI) / 180, (view.az * Math.PI) / 180)).add(TARGET);
     camera.lookAt(TARGET);
@@ -630,10 +675,11 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     camera.updateProjectionMatrix();
     uProj.value = fullH / (2 * tanHalf);
     const oldFit = fitDist;
-    fitDist = Math.max(FIT_H / ((2 * tanHalf * availH) / fullH), FIT_W / ((2 * tanHalf * availW) / fullH));
-    controls.minDistance = fitDist * 0.45;
+    // The true-scale body runs from the crown to the toes, so it is given a little room above and below.
+    fitDist = Math.max(FIT_H / ((2 * tanHalf * availH) / fullH), FIT_W / ((2 * tanHalf * availW) / fullH)) * (trueScale ? 1.06 : 1);
+    controls.minDistance = fitDist * (trueScale ? 0.1 : 0.45);
     controls.maxDistance = fitDist * 1.6;
-    if (first) placeCamera(VIEWS.front, fitDist);
+    if (first) placeCamera(views.front, fitDist);
     else camera.position.sub(TARGET).multiplyScalar(fitDist / oldFit).add(TARGET);
     first = false;
     labelLayer.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -731,11 +777,11 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     for (const L of labels) {
       let done = false;
       if (L.kind === 'area') {
-        const at = AREA_AT[L.index]!;
+        const at = fig.areaAt[L.index]!;
         const [px, py] = toScreen(v3(Math.abs(at[0]) * blend, at[1], at[2]));
         const firstSide = px >= (bb[0] + bb[2]) / 2 ? 1 : -1;
         search: for (const side of [firstSide, -firstSide]) {
-          for (const dy of [0, 16, -16, 32, -32, 48, -48]) {
+          for (const dy of [0, 16, -16, 32, -32, 48, -48, 64, -64, 80, -80]) {
             const lx = side > 0 ? bb[2] + 18 : bb[0] - 18;
             const ly = py + dy + 4;
             const anchor = side > 0 ? 'start' : 'end';
@@ -798,8 +844,12 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     if (!model) return;
     light = lightModel(model, litIds);
     const L = light;
+    // The cord is lit down to the lowest lit nerve's level (on the model, a lower level is not always lower down).
+    let cordTo = Infinity;
+    L.nerves.forEach((on, g) => {
+      if (on) cordTo = Math.min(cordTo, fig.levelY(nerveLevel(g)) - 0.05);
+    });
     const litFor = (group: Int16Array, ys: Float32Array, out: Float32Array) => {
-      const cordTo = L.deepest >= 0 ? levelY(L.deepest) - 0.05 : Infinity;
       for (let v = 0; v < group.length; v++) {
         const g = group[v]!;
         let lit = 0;
@@ -812,9 +862,11 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     const tl = tubeGeo.getAttribute('aLit') as BufferAttribute;
     litFor(tubeGroup, tubeY, tl.array as Float32Array);
     tl.needsUpdate = true;
-    const hl = haloGeo.getAttribute('aLit') as BufferAttribute;
-    litFor(haloGroup, haloY, hl.array as Float32Array);
-    hl.needsUpdate = true;
+    if (!shared) {
+      const hl = haloGeo.getAttribute('aLit') as BufferAttribute;
+      litFor(haloGroup, haloY, hl.array as Float32Array);
+      hl.needsUpdate = true;
+    }
     uLit.value.set(L.lobes[0], L.lobes[1], L.lobes[2], L.lobes[3]);
     uLitCbl.value = L.lobes[4];
     LOBES.forEach((_, lobe) => {
@@ -950,20 +1002,21 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
 
   // ---- Fly to a view (double-click resets).
   let tween: Tween | null = null;
-  const curSpherical = () => new Spherical().setFromVector3(camera.position.clone().sub(TARGET));
+  const curSpherical = () => new Spherical().setFromVector3(camera.position.clone().sub(controls.target));
   function flyTo(view: { az: number; el: number }, ms = 900) {
     const from = curSpherical();
     const to = new Spherical(fitDist, ((90 - view.el) * Math.PI) / 180, (view.az * Math.PI) / 180);
     const dTheta = ((((to.theta - from.theta + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
-    tween = { t0: performance.now(), ms, from, dTheta, dPhi: to.phi - from.phi, dR: to.radius - from.radius, linear: false };
+    tween = { t0: performance.now(), ms, from, fromTarget: controls.target.clone(), dTheta, dPhi: to.phi - from.phi, dR: to.radius - from.radius, linear: false };
     invalidate();
   }
   function stepTween(now: number): boolean {
     if (!tween) return false;
     const k = Math.min(1, (now - tween.t0) / tween.ms);
     const e = tween.linear ? k : k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
-    camera.position.setFromSpherical(new Spherical(tween.from.radius + tween.dR * e, tween.from.phi + tween.dPhi * e, tween.from.theta + tween.dTheta * e)).add(TARGET);
-    camera.lookAt(TARGET);
+    controls.target.lerpVectors(tween.fromTarget, TARGET, e);
+    camera.position.setFromSpherical(new Spherical(tween.from.radius + tween.dR * e, tween.from.phi + tween.dPhi * e, tween.from.theta + tween.dTheta * e)).add(controls.target);
+    camera.lookAt(controls.target);
     if (k >= 1) {
       const done = tween.done;
       tween = null;
@@ -984,7 +1037,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   }
   const onDbl = () => {
     controls.autoRotate = false;
-    flyTo(VIEWS.front);
+    flyTo(views.front);
     resumeLater();
   };
   const onStart = () => {
@@ -1122,11 +1175,14 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     onMotion();
   }
 
-  const geometryBytes = [fig.brain, tubeGeo, haloGeo, eg, fg].reduce((sum, g) => {
-    let b = g.index ? g.index.array.byteLength : 0;
-    for (const a of Object.values(g.attributes)) b += (a as BufferAttribute).array.byteLength;
-    return sum + b;
-  }, 0);
+  // Each array counted once: the model's halos are its tubes, and its brain's reference points are its positions.
+  const geometries = [...new Set([fig.brain, tubeGeo, haloGeo, eg, fg])];
+  const arrays = new Set<ArrayBufferView>();
+  for (const g of geometries) {
+    if (g.index) arrays.add(g.index.array);
+    for (const a of Object.values(g.attributes)) arrays.add((a as BufferAttribute).array);
+  }
+  const geometryBytes = [...arrays].reduce((sum, a) => sum + a.byteLength, 0);
 
   const api: NeuralScene = {
     setModel(m) {
@@ -1162,7 +1218,8 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       clearTimeout(resumeTimer);
       controls.autoRotate = false;
       tween = null;
-      placeCamera(VIEWS[name] ?? VIEWS.front, fitDist);
+      controls.target.copy(TARGET);
+      placeCamera(views[name] ?? views.front, fitDist);
       controls.update(0);
       render(performance.now());
     },
@@ -1170,7 +1227,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       clearTimeout(resumeTimer);
       controls.autoRotate = false;
       return new Promise<void>((resolve) => {
-        tween = { t0: performance.now(), ms: seconds * 1000, from: curSpherical(), dTheta: (degrees * Math.PI) / 180, dPhi: 0, dR: 0, linear: true, done: resolve };
+        tween = { t0: performance.now(), ms: seconds * 1000, from: curSpherical(), fromTarget: controls.target.clone(), dTheta: (degrees * Math.PI) / 180, dPhi: 0, dR: 0, linear: true, done: resolve };
         invalidate();
       });
     },
@@ -1178,6 +1235,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       render(performance.now());
       const info = renderer.info;
       return {
+        figure: fig.kind,
         triangles: info.render.triangles,
         calls: info.render.calls,
         geometryBytes,
@@ -1209,7 +1267,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       controls.removeEventListener('end', onEnd);
       controls.dispose();
       // The figure's geometry stays in memory for the next time the view opens; its GPU copies go with the renderer.
-      for (const g of [fig.brain, tubeGeo, haloGeo, eg, fg]) g.dispose();
+      for (const g of geometries) g.dispose();
       for (const m of [glassBack, glassFront, tubes, halos, entries, fx]) (m.material as ShaderMaterial).dispose();
       renderer.dispose();
       labelLayer.replaceChildren();
