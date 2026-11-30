@@ -271,3 +271,59 @@ export function neuralVars(t: Theme): Record<string, string> {
     '--spark': pulse,
   };
 }
+
+/** A colour as hue (degrees), saturation and lightness (0 to 1). */
+export function hexToHsl(hex: string): [number, number, number] {
+  const [r, g, b] = hexToRgb(hex).map((v) => v / 255) as [number, number, number];
+  const hi = Math.max(r, g, b);
+  const lo = Math.min(r, g, b);
+  const l = (hi + lo) / 2;
+  if (hi === lo) return [0, 0, l];
+  const d = hi - lo;
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+
+export function hslToHex(h: number, s: number, l: number): string {
+  const hue = ((h % 360) + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * Math.min(1, Math.max(0, s));
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = l - c / 2;
+  const [r, g, b] = hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x] : hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
+  return rgbToHex([(r + m) * 255, (g + m) * 255, (b + m) * 255]);
+}
+
+/**
+ * The Galaxy view's own colours in a theme. Space is dark in every theme, since stars only glow on the dark: on a dark
+ * theme it is the ground, deeper; on a light one a deep night tinted with the theme's ink and accent. The two galaxies
+ * take the accent's hue and the hue opposite it, each spread over a range so its arms (areas) tell apart; lit stars are
+ * the accent at its brightest. The panels are the app's own over space, a little more solid on a light theme so its
+ * dark text keeps AA there; text drawn straight on space is light in every theme (test/web/themes.test.ts).
+ */
+export function galaxyVars(t: Theme): Record<string, string> {
+  const L = t.light;
+  const space = L ? mix(mix('#030409', t.ink, 0.18), t.accent, 0.05) : mix(t.ground, '#000000', 0.45);
+  const [h, s0] = hexToHsl(t.accent);
+  const s = Math.max(0.45, Math.min(0.85, s0));
+  const star = (dh: number, l: number, ds = 1) => hslToHex(h + dh, s * ds, l);
+  const onSpace = L ? mix(t.panel, '#ffffff', 0.4) : t.ink;
+  return {
+    ...neuralVars(t),
+    '--content': space,
+    '--space': space,
+    '--nebula': mix(space, star(-10, 0.55), 0.6),
+    '--nebula2': mix(space, star(165, 0.5), 0.55),
+    '--star-a': star(0, 0.72),
+    '--star-a2': star(38, 0.8, 0.8),
+    '--star-b': star(180, 0.72),
+    '--star-b2': star(218, 0.8, 0.8),
+    '--core': mix('#fff1dc', star(20, 0.75), 0.18),
+    '--disk': mix('#ffc890', star(0, 0.7), 0.12),
+    '--knot': mix('#ff8ab8', star(0, 0.75), 0.2),
+    '--lit': star(0, 0.86, 1.1),
+    '--g-on-space': onSpace,
+    '--g-on-space-soft': mix(onSpace, space, 0.28),
+    '--g-glass': L ? '92%' : '86%',
+  };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contrast, HEAT_FILL, mix, neuralVars, PALETTES, palette, pointColors, THEMES, theme, themeVars } from '../../web/src/themes.ts';
+import { contrast, galaxyVars, HEAT_FILL, luminance, mix, neuralVars, PALETTES, palette, pointColors, THEMES, theme, themeVars } from '../../web/src/themes.ts';
 
 describe('themes', () => {
   it('has the six themes and seven palettes the spec names, in order', () => {
@@ -60,6 +60,29 @@ describe('themes', () => {
     expect(off('--nerve2')).toBeGreaterThan(off('--nerve'));
     expect(off('--point')).toBeGreaterThan(off('--nerve2'));
     expect(off('--pulse')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(THEMES.map((t) => [t.name, t] as const))('%s gives the Galaxy view a dark space, text at AA', (_, t) => {
+    const v = galaxyVars(t);
+    for (const [k, c] of Object.entries(v)) expect(c, k).toMatch(/^(#[0-9a-f]{6}|rgba\(\d+, \d+, \d+, [\d.]+\)|\d+%)$/);
+    const space = v['--space']!;
+    // Space is dark in every theme, the light ones too.
+    expect(luminance(space)).toBeLessThan(0.02);
+    expect(v['--content']).toBe(space);
+    // The panels are the panel colour over space, at the glass's opacity, or solid where transparency is reduced: their
+    // text keeps AA on both.
+    const glass = Number.parseInt(v['--g-glass']!, 10) / 100;
+    for (const bg of [mix(space, t.panel, glass), t.panel]) {
+      expect(contrast(t.ink, bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(v['--g-faint']!, bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(v['--g-accent-text']!, bg)).toBeGreaterThanOrEqual(4.5);
+    }
+    // The galaxies' names sit on space itself.
+    expect(contrast(v['--g-on-space']!, space)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(v['--g-on-space-soft']!, space)).toBeGreaterThanOrEqual(4.5);
+    // The stars and the lit stars stand out from space, and the two galaxies' colours differ.
+    for (const k of ['--star-a', '--star-a2', '--star-b', '--star-b2', '--lit']) expect(contrast(v[k]!, space), k).toBeGreaterThanOrEqual(4.5);
+    expect(v['--star-a']).not.toBe(v['--star-b']);
   });
 
   it('computes contrast and mixes like WCAG says', () => {

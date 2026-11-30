@@ -1,0 +1,111 @@
+/*
+ * The Galaxy view: deep space under the Graph's controls and the Neural view's panels (neural/neural.css draws the
+ * panels, the tip and the inspector for both views). Its colours are galaxyVars in themes.ts, set on the view: space is
+ * dark in every theme, and the panels are the theme's own panel over it, a little more solid in the light themes, so
+ * their text keeps WCAG AA. galaxy/scene.ts reads the stars' and black holes' colours from the stage.
+ */
+
+.view.galaxy-view {
+  background: var(--space);
+}
+
+.galaxy-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.galaxy-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+  cursor: grab;
+}
+
+.galaxy-canvas:active {
+  cursor: grabbing;
+}
+
+/* The panels over space: the panel colour at the view's glass (86%, or 92% in a light theme). */
+.galaxy-view .glass,
+.galaxy-view .brain-tools,
+.galaxy-view .brain-layouts .segmented,
+.galaxy-view .brain-top > .segmented {
+  background: color-mix(in srgb, var(--panel) var(--g-glass), transparent);
+}
+
+/* Pause, beside Fit: pressed while the motion is held. */
+.galaxy-view .brain-tools .btn[aria-pressed='true'] {
+  background: var(--accent-wash);
+  color: var(--ink);
+}
+
+/* Each galaxy's name, above its core until the two become one; the scene moves and fades them. */
+.galaxy-name {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  font: 600 12px / 1.3 var(--font);
+  letter-spacing: 0.2px;
+  color: var(--g-on-space);
+  text-shadow:
+    0 0 3px var(--space),
+    0 0 8px var(--space);
+  transition: opacity 0.4s;
+}
+
+.galaxy-name small {
+  font-weight: 400;
+  color: var(--g-on-space-soft);
+}
+
+.galaxy-swatch {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: 0 0 6px var(--swatch);
+}
+
+.galaxy-legend .galaxy-swatch {
+  display: inline-block;
+  margin: 0 5px 1px 1px;
+  vertical-align: middle;
+}
+
+.galaxy-legend strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .galaxy-view .glass,
+  .galaxy-view .brain-tools,
+  .galaxy-view .brain-layouts .segmented,
+  .galaxy-view .brain-top > .segmented {
+    background: var(--g-solid);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .galaxy-name {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .galaxy-name {
+    color: CanvasText;
+    text-shadow: none;
+  }
+}

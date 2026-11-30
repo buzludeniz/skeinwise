@@ -84,7 +84,7 @@ folds the rest away.
 | Tier | Item | Key | Icon | Opens |
 |---|---|---|---|---|
 | | Search | ⌘K | `search` | The command bar |
-| Places | Brain | 1 | `brain` | The 3D views of the record: Neural and Graph |
+| Places | Brain | 1 | `brain` | The 3D views of the record: Neural, Graph and Galaxy |
 | | Threads | 2 | `compass` | Folders, hubs, threads and notes in columns |
 | | Questions | 3 | `message-circle-question-mark` | Plain questions about the record, answered with charts (the Workbench's first tab) |
 | Verbs | Write | | `pen-line` | A new note |
@@ -103,8 +103,9 @@ footer reads "Woven from N entries" and links to Stats, and under it the AI's st
 
 ## Brain
 
-The main view, in two halves with a **View** switch at the top of each: **Neural** (it opens on this) and **Graph**.
-The switch lasts until the app is reloaded; an agent that sets a layout, and a link to a layout, open the Graph.
+The main view, in three drawings with a **View** switch at the top of each: **Neural** (it opens on this), **Graph**
+and **Galaxy**. The switch lasts until the app is reloaded; an agent that sets a layout, and a link to a layout, open
+the Graph.
 
 ### Neural
 
@@ -152,6 +153,49 @@ layout shapes the cloud as a brain with a stem below it.
 - **Layouts:** Clusters (the default), Brain, Activity, and the time layouts Stream, Week clock and Calendar (below).
 - **Keyboard.** The canvas takes focus; the arrow keys turn it, plus and minus zoom, F fits. Tab steps through the
   labelled hubs and notes in every layout, and Enter pins a label's card.
+
+### Galaxy
+
+The record as two spiral galaxies falling into each other in deep space, each around a black hole. Its controls are
+the Graph's, in the same places: the View switch at the top left, and at the top right the search, **Fit** (F), which
+frames the whole scene, and **Pause** (P), which holds the motion where it is and, pressed again, plays it on. It is
+drawn in 3D and generated in the page; nothing but the record is loaded.
+
+- **Stars are entries,** one star each, up to the 20,000 the Brain draws. Newer entries shine brighter and sit along
+  their arm's crest; older ones are fainter and fill the disk.
+- **Two galaxies.** Chats in one and notes (and files) in the other when the smaller side holds at least 8% of the
+  record and at least 3 entries; else the record's older half and its newer half, by count, so entries that share a
+  date still split evenly. A record of fewer than 6 entries that can't split by kind is one galaxy, turning on its
+  own, with no collision. Each galaxy's name floats above its black hole until the two become one. The legend at the
+  foot says how the record was split and how many stars each holds.
+- **Arms are areas:** a galaxy's five biggest folders each take an arm; past five, the last arm holds the rest as
+  Other. Gas glows along the arms.
+- **The collision.** The motion is a simulation of gravity: each star falls in the pull of both galaxies, and the two
+  black holes pull on each other and drag while their halos overlap. The first close pass comes about 7 seconds in
+  and throws out tails and a bridge of stars; the galaxies swing out and back, and the black holes spiral into one,
+  30 to 50 seconds in. The merged galaxy settles for 24 seconds, then the scene fades and a new pair falls in at
+  another angle: a cycle runs 60 to 84 seconds. The same record gives the same collisions.
+- **Search** ("Light up...") lights the matching stars and dims the rest; the **inspector** on the right says how
+  many match and where, and lists them with the matched words marked, as in the Neural view. Esc or the inspector's
+  close button puts the scene back.
+- **Moving.** Drag to turn, scroll to zoom, double-click to fit, click a star to open its entry; hover names it. The
+  camera turns slowly and keeps the scene in frame until a drag or a zoom; from then the camera stays where it was
+  put, and only Fit (or a double-click) sets it turning and framing again. It holds one still frame, from just after
+  the first pass, when the system asks for less motion or the browser draws without a graphics card (there Pause
+  can't play it), and it pauses while the tab is hidden. The still frame is worked out a slice at a time, so the page
+  never waits on it. When frames come slowly it steps down in turn: less gas and no bent light, then fewer pixels; it
+  steps back up once the frames have room again, and a browser that caps the frame rate (Low Power Mode, Energy
+  Saver) doesn't count as slow.
+- **The record changing** (a note saved, an entry organised, an import) keeps the collision running with its clock
+  and the camera, as long as the stars are the same entries in the same galaxies: new titles change nothing, a new
+  area or date recolours the star now and moves it from the next collision. An entry added or removed, or one that
+  changes galaxy, starts the collision again.
+- **A lost graphics context** (the card reset, or the browser took the context for another tab) stops the drawing
+  and shows a card that offers the Graph.
+- **Space is dark in every theme;** the panels over it take the theme's colours, a little more solid in a light theme
+  so their text stays readable. Reduce transparency makes them solid.
+- **A screen reader** hears a summary of the scene and an outline of the galaxies and their arms, with the lit counts.
+- A browser without WebGL2 shows a card that offers the Graph, and an empty record shows "Nothing woven yet".
 
 ## Guide
 

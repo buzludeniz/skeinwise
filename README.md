@@ -5,11 +5,69 @@
   </picture>
 </h1>
 
+<a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/galaxy.mp4"><img src="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/galaxy.webp" alt="Two spiral galaxies of stars fall together around their black holes, pass, throw out tails, swing back and merge into one" width="100%"></a>
+
+The Galaxy view: every entry in the demo record is a star, and the record's earlier and later halves collide as two
+galaxies around their black holes. This is 48 seconds at four times the speed; [the MP4](https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/galaxy.mp4) is sharper.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/galaxy.png"><img src="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/galaxy.png" alt="Two spiral galaxies just after their first close pass, joined by a bridge of stars, each around a black hole"></a><br>
+      Just after the first pass: tidal tails and a bridge of stars.
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/galaxy-merged.png"><img src="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/galaxy-merged.png" alt="One round galaxy around a single bright black hole, after the merger"></a><br>
+      After the merger: one galaxy around one black hole.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/galaxy-lit.png"><img src="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/galaxy-lit.png" alt="The Galaxy view with a search for data: matching stars glow and a panel lists them with the word marked"></a><br>
+      Search lights the matching stars and lists them, the words marked.
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/neural.mp4"><img src="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/neural.webp" alt="The Neural view: a glass brain and spinal cord with pulses running along its nerves, a search lit"></a><br>
+      The Neural view: pulses run along its nerves, a search lit (<a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/neural.mp4">MP4</a>).
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/views.mp4"><img src="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/views.webp" alt="The View switch moving from the Galaxy view to the Graph, then Neural, then back to Galaxy"></a><br>
+      One switch moves between Galaxy, Graph and Neural (<a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/views.mp4">MP4</a>).
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/graph.png"><img src="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/graph.png" alt="The Graph: discs of points, one per group, joined by thread lines and hub spokes"></a><br>
+      The Graph: every entry as a point, grouped, with its links.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/threads.png"><img src="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/threads.png" alt="Threads: folders, hubs and sources on the left, a folder list in the middle, a chat open in the reader"></a><br>
+      Threads: folders, hubs and sources, with a chat in the reader.
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/timeline.png"><img src="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/timeline.png" alt="The timeline: a bar chart of entries by month and source under a strip of the brain"></a><br>
+      The timeline: drag across it to light a span in the brain.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/questions.png"><img src="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/questions.png" alt="Questions: when do I write, answered with a heatmap of weekdays and hours"></a><br>
+      Questions about the record, answered with charts.
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/light.png"><img src="https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/light.png" alt="The Neural view in the light Linen theme, with a search for sqlite lit"></a><br>
+      Every view takes the theme; here Linen, a light one.
+    </td>
+  </tr>
+</table>
+
 **A second brain that organises itself.** Skeinwise gathers your AI conversations, your notes and the folders you
 choose into one dated record on your own computer, and keeps it current as you work: new chats and notes come in live,
 and a small AI model running on your machine tags, files, links and summarises them in the background, without
-changing a word you wrote. You can explore the result as a 3D brain, ask it questions in plain words, or lend it to
-your AI tools as long-term memory.
+changing a word you wrote. You can explore the result as a 3D brain or a pair of colliding galaxies, ask it questions
+in plain words, or lend it to your AI tools as long-term memory.
 
 ## Why
 
@@ -46,6 +104,7 @@ skein:
 | v1.2.0 | Connect agents from Settings, a name for each Claude Code account, Remember this browser so the bare address opens the record, and `skeinwise open` |
 | v1.3.0 | The Neural view: the Brain as a glass brain and spinal cord in the Graphite look, a search that lights its nerves, and the Graph one switch away |
 | v1.3.1 | The Neural view takes the app's theme and the Graph's controls, and comes alive: pulses run along its nerves and back, entries flash, and it turns again after a touch |
+| v1.4.0 | The Galaxy view: every entry a star in two galaxies that collide and merge around their black holes, one switch from Neural and the Graph. Screenshots and clips in this README |
 | Later | Work tools: read-only Gmail, Google Calendar, Todoist and Slack connectors, and the rest of [Coming later](#coming-later) |
 
 ## Coming later
@@ -182,6 +241,9 @@ node dist/src/cli.js demo
 ```
 
 `node dist/src/cli.js` then stands in for `skeinwise` in every command above.
+
+The screenshots and clips at the top come from the demo record: `pnpm media` makes them again into `docs/media`
+(it needs `brew install ffmpeg webp`). A change to the UI runs it again and commits the new files with the change.
 
 ## Docs
 

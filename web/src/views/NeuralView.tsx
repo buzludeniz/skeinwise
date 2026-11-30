@@ -4,10 +4,8 @@
 // (neural/scene.ts, with three.js) loads on first use. The Graph, one switch away, keeps every layout of the map.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Focus, Plus, Search, X } from 'lucide-preact';
-import { clearLight, go, light, message, openEntry, setBrainMode, toast } from '../actions.ts';
-import { api, qs } from '../api.ts';
-import { KIND_NAMES } from '../brain/parts.ts';
+import { Focus, Plus, X } from 'lucide-preact';
+import { clearLight, go, openEntry, setBrainMode } from '../actions.ts';
 import { fmtDate, fmtNum, plural } from '../format.ts';
 import { buildNeuralModel, lightModel, type NeuralModel } from '../neural/model.ts';
 import type { NeuralScene } from '../neural/scene.ts';
@@ -15,9 +13,10 @@ import '../neural/neural.css';
 import { ADD_STEP } from '../nextStep.ts';
 import { setState, useApp } from '../store.ts';
 import { neuralVars, theme } from '../themes.ts';
-import type { BrainData, Hit } from '../types.ts';
+import type { BrainData } from '../types.ts';
 import { Button, Empty, Segmented } from '../ui/common.tsx';
 import { BRAIN_MODES } from './BrainView.tsx';
+import { inAreas, LightSearch, LitInspector } from './LitPanel.tsx';
 
 type Point = BrainData['points'][number];
 
@@ -38,14 +37,6 @@ function useSparkOnNewEntries(brain: BrainData | null) {
     knownIds = ids;
   }, [brain]);
 }
-
-/** A search snippet, with its matches (marked [ and ] by the server) as <mark>. */
-function Snippet({ text }: { text: string }) {
-  const parts = text.split(/(\[[^\]]*\])/g);
-  return <>{parts.map((p, i) => (p.startsWith('[') && p.endsWith(']') ? <mark key={i}>{p.slice(1, -1)}</mark> : p))}</>;
-}
-
-const quoted = (label: string): string | null => /^“(.+)”$/.exec(label)?.[1] ?? null;
 
 export function NeuralView() {
   const brain = useApp((s) => s.brain);
@@ -176,7 +167,7 @@ export function NeuralView() {
       <div class="brain-top" ref={tools}>
         {compact && <Segmented label="View" options={BRAIN_MODES} value="neural" onChange={setBrainMode} />}
         <div class="brain-tools" data-neural-panel>
-          <NeuralSearch />
+          <LightSearch />
           <Button icon={Focus} kind="quiet" title="Frame the whole figure, facing front (F)" onClick={() => scene?.faceFront()}>
             {compact ? undefined : 'Fit'}
           </Button>
@@ -214,7 +205,15 @@ export function NeuralView() {
         </div>
       )}
 
-      {lit && brain && model && !clip && <Inspector refEl={insp} brain={brain} model={model} />}
+      {lit && brain && model && !clip && (
+        <LitInspector
+          refEl={insp}
+          brain={brain}
+          areaOf={(id) => model.areas[model.lobeOf.get(id) ?? -1]?.name}
+          note={litNote(model, lit.ids)}
+          panel={{ 'data-neural-panel': '' }}
+        />
+      )}
       <div class="neural-foot">
         {sparked && brain && model && !clip && <SparkNote point={sparked} brain={brain} model={model} />}
         {model && !empty && !compact && (
@@ -279,140 +278,12 @@ function Outline({ model }: { model: NeuralModel }) {
   );
 }
 
-function NeuralSearch() {
-  const lit = useApp((s) => s.lit);
-  const [text, setText] = useState(() => (lit ? (quoted(lit.label) ?? '') : ''));
-  const timer = useRef(0);
-  // The field follows what is lit: empty when nothing is, and the words of a search lit from elsewhere (a seed, an agent).
-  useEffect(() => {
-    if (!lit) setText('');
-    else {
-      const q = quoted(lit.label);
-      if (q !== null) setText((t) => (t.trim() === q ? t : q));
-    }
-  }, [lit]);
-  const run = (q: string) => {
-    window.clearTimeout(timer.current);
-    if (!q.trim()) {
-      clearLight();
-      return;
-    }
-    timer.current = window.setTimeout(async () => {
-      try {
-        const res = await api.get<{ hits: Hit[] }>(`search${qs({ q, limit: 500 })}`);
-        light(
-          res.hits.map((h) => h.id),
-          `“${q.trim()}”`,
-        );
-      } catch (error) {
-        toast(`Search failed: ${message(error)}`, { tone: 'error' });
-      }
-    }, 180);
-  };
-  return (
-    <label class="brain-search">
-      <Search size={15} aria-hidden="true" />
-      <span class="sr-only">Light up matching entries</span>
-      <input
-        type="search"
-        placeholder="Light up…"
-        value={text}
-        onInput={(e) => {
-          const v = (e.currentTarget as HTMLInputElement).value;
-          setText(v);
-          run(v);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            setText('');
-            clearLight();
-            (e.currentTarget as HTMLInputElement).blur();
-          }
-        }}
-      />
-    </label>
-  );
-}
-
-const ROWS = 8;
-
-/** What is lit: how many, in which areas, and the entries, with the search's matches marked. */
-function Inspector({ refEl, brain, model }: { refEl: { current: HTMLElement | null }; brain: BrainData; model: NeuralModel }) {
-  const lit = useApp((s) => s.lit)!;
-  const [all, setAll] = useState(false);
-  const [hits, setHits] = useState<{ q: string; byId: Map<number, Hit> } | null>(null);
-  const q = quoted(lit.label);
-  useEffect(() => setAll(false), [lit]);
-  // The search's snippets, when what is lit is a search (the person's, a seed's or an agent's).
-  useEffect(() => {
-    if (!q || hits?.q === q) return;
-    let gone = false;
-    api
-      .get<{ hits: Hit[] }>(`search${qs({ q, limit: 500 })}`)
-      .then((res) => !gone && setHits({ q, byId: new Map(res.hits.map((h) => [h.id, h])) }))
-      .catch(() => undefined);
-    return () => {
-      gone = true;
-    };
-  }, [q]);
-  const light = lightModel(model, lit.ids);
-  const byId = useMemo(() => new Map(brain.points.map((p) => [p[0], p])), [brain]);
-  const sources = useMemo(() => new Map(brain.sources.map((s) => [s.id, s.label])), [brain]);
-  const ids = [...lit.ids];
-  ids.sort((a, b) => (byId.get(b)?.[7] ?? 0) - (byId.get(a)?.[7] ?? 0));
-  const rows = all ? ids : ids.slice(0, ROWS);
-  const n = lit.ids.size;
-  const areas = light.areaNames;
-  const where = areas.length ? `In ${areas.length > 1 ? `${areas.slice(0, -1).join(', ')} and ${areas[areas.length - 1]}` : areas[0]}.` : '';
+/** What the inspector says about the lit entries: their areas, and whether their nerves are lit. */
+function litNote(model: NeuralModel, ids: Set<number>): string {
+  const light = lightModel(model, ids);
+  const n = ids.size;
   const nerves = light.onNerves ? (light.onNerves < n ? `${fmtNum(light.onNerves)} sit on lit nerves.` : 'Their nerves are lit.') : 'None is on a nerve yet: nerves come from hubs.';
-  const snip = hits && hits.q === q ? hits.byId : null;
-  return (
-    <aside class="neural-insp glass" aria-label="What is lit" ref={refEl} data-neural-panel>
-      <header>
-        <div>
-          <h2>
-            {q ? `${plural(n, 'entry', 'entries')} match “${q}”` : `${plural(n, 'entry', 'entries')} lit`}
-          </h2>
-          <p>
-            {!q && `${lit.label}. `}
-            {where} {nerves}
-          </p>
-        </div>
-        <Button icon={X} kind="quiet" small aria-label="Clear the lit entries" title="Clear (Esc)" onClick={clearLight} />
-      </header>
-      <ul class="neural-hits">
-        {rows.map((id) => {
-          const p = byId.get(id);
-          const h = snip?.get(id);
-          const lobe = model.lobeOf.get(id);
-          const area = lobe !== undefined ? model.areas[lobe]?.name : undefined;
-          const title = h?.title || p?.[8] || 'Untitled';
-          return (
-            <li key={id}>
-              <button type="button" onClick={() => openEntry(id)}>
-                <span class="neural-hit-title">{title}</span>
-                {h?.snippet && (
-                  <span class="neural-hit-snippet">
-                    <Snippet text={h.snippet} />
-                  </span>
-                )}
-                <span class="neural-hit-meta">
-                  {[p ? KIND_NAMES[p[1]] : h?.kind, p ? sources.get(p[3]) : h?.sourceLabel, p ? fmtDate(p[7]) : h ? fmtDate(h.createdAt) : null, area]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {n > ROWS && (
-        <Button kind="quiet" small onClick={() => setAll(!all)} aria-expanded={all}>
-          {all ? 'Show fewer' : `Show all ${fmtNum(n)}`}
-        </Button>
-      )}
-    </aside>
-  );
+  return `${inAreas(light.areaNames)} ${nerves}`.trim();
 }
 
 /** Says where the new entry landed, with a way to open it. */

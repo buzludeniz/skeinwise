@@ -96,6 +96,7 @@ A browser extension, Notion and Evernote connectors, mobile apps, sync between c
 | v1.2.0 | Connect from the app, remembered browsers and `skeinwise open` |
 | v1.3.0 | The Neural view, in Graphite |
 | v1.3.1 | The Neural view in the app's theme, with the Graph's controls, moving and alive |
+| v1.4.0 | The Galaxy view: every entry a star in two galaxies that collide and merge around their black holes. Screenshots and clips in the README |
 | Later | Work tools: read-only Gmail, Google Calendar, Todoist and Slack connectors, and the rest of README's [Coming later](../README.md#coming-later) |
 
 History: the first plan split the app and the MCP servers into v0.4.0 and v0.5.0; they ship together as v1.0.0.

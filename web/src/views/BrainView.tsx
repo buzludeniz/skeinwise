@@ -32,10 +32,11 @@ const LAYOUTS: [Layout, string][] = [
   ['calendar', 'Calendar'],
 ];
 
-/** The Brain's two drawings; BrainView is the Graph, NeuralView the Neural view. */
+/** The Brain's three drawings; BrainView is the Graph, NeuralView the Neural view, GalaxyView the Galaxy view. */
 export const BRAIN_MODES: [BrainMode, string][] = [
   ['neural', 'Neural'],
   ['graph', 'Graph'],
+  ['galaxy', 'Galaxy'],
 ];
 
 /** The layouts whose box opens by itself: the ones laid out by time, which are read differently from the rest. */

@@ -75,6 +75,18 @@ async function applySeed(): Promise<void> {
       setState({ view: 'brain', brainMode: 'neural', spark: newest ? newest[0] : null });
       break;
     }
+    // The Galaxy view, and the same with something lit, for screenshots and checks.
+    case 'galaxy':
+      setState({ view: 'brain', brainMode: 'galaxy' });
+      break;
+    case 'galaxy-lit': {
+      setState({ view: 'brain', brainMode: 'galaxy' });
+      // Without a search of its own (&q=...), the biggest hub's entries are lit.
+      const hubs = getState().brain?.hubs ?? [];
+      const biggest = hubs.reduce<(typeof hubs)[number] | null>((a, h) => (!a || h.entries.length > a.entries.length ? h : a), null);
+      if (!query && biggest) light(biggest.entries, biggest.name);
+      break;
+    }
     case 'rings':
     case 'clusters':
     case 'stream':
