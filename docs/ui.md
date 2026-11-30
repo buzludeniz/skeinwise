@@ -108,7 +108,10 @@ The switch lasts until the app is reloaded; an agent that sets a layout, and a l
 
 ### Neural
 
-The record as a nervous system in glass, in the Graphite look (dark grey, one teal accent) whatever the app's theme.
+The record as a nervous system in glass, in the app's theme: the glass panels and the figure take the theme's colours
+and change with it.
+Its controls are the Graph's, in the same places: the View switch at the top left, and at the top right the search
+and **Fit** (F), which turns the figure to face front and frames it.
 It is drawn in 3D and generated in the page; nothing but the record is loaded.
 
 - **Lobes are areas:** the four biggest folders take the frontal, parietal, temporal and occipital lobes and the fifth
@@ -123,7 +126,10 @@ It is drawn in 3D and generated in the page; nothing but the record is loaded.
 - **A new entry** lands as a spark at its nerve (at the top of the cord until the organiser files it), with a note to
   open it.
 - **Moving.** Drag to turn, scroll to zoom, double-click to face front, click a point to open it; hover names it. The
-  figure turns slowly until you touch it, and holds still when the system asks for less motion or the tab is hidden.
+  figure turns slowly. Pulses run out from the brain along every nerve and fainter ones run back in, entries flash as
+  a pulse passes, waves of light cross the cortex and the lobes breathe; all of it is quieter while something is lit.
+  A touch stops the turning, which starts again a few seconds later. It holds still when the system asks for less
+  motion, when the browser draws without a graphics card, or when the tab is hidden.
 - **Reduce transparency** (macOS Accessibility, Display) makes every panel solid. A browser without WebGL2 shows a
   card that offers the Graph.
 

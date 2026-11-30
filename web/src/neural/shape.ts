@@ -505,6 +505,8 @@ function placeNerve(i: number, side: number, dx: number, dy: number, dz: number)
 export interface Slot {
   p: Vector3;
   main: boolean;
+  /** How far along the figure's paths it sits (the same measure as a tube's aPath), so a pulse passing lights it. */
+  path: number;
 }
 
 /** Where each lobe's light and label sit: on the surface for the label, inside for the glow. */
@@ -648,7 +650,7 @@ export function buildFigure(): Figure {
         }
         startPath.push(sp0);
       });
-      const nerveSlots: (Slot & { path: number })[] = [];
+      const nerveSlots: Slot[] = [];
       branches.forEach((b, bi) => {
         const s = arcLengths(b.pts);
         const r0 = b.w * NERVE_R;
@@ -661,7 +663,7 @@ export function buildFigure(): Figure {
         });
       });
       nerveSlots.sort((x, y) => x.path - y.path);
-      slots[index] = nerveSlots.map(({ p, main }) => ({ p, main }));
+      slots[index] = nerveSlots;
       mains[index] = branches[0]!.pts;
     }
   }

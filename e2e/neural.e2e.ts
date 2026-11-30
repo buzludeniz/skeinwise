@@ -1,7 +1,7 @@
 // The Neural view (web/src/views/NeuralView.tsx, web/src/neural/) on the e2e record: the Brain opens on it, a search
 // lights its nerves and fills the inspector with the matches, an entry opens in the Reader, "Reduce transparency" makes
-// its panels solid, the switch goes to the Graph and back, a new entry shows as a spark, and a browser without WebGL2
-// gets a card that offers the Graph.
+// its panels solid, the switch goes to the Graph and back with the controls in the same places, a new entry shows as a
+// spark, and a browser without WebGL2 gets a card that offers the Graph.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -40,7 +40,7 @@ test('opens the Brain on the Neural view, with its areas and nerves named', asyn
   const errors = watchErrors(page);
   await openNeural(page);
   const view = page.getByRole('region', { name: 'Brain, Neural view' });
-  await expect(view.getByRole('heading', { name: 'Neural', level: 1 })).toBeVisible();
+  await expect(view.getByRole('heading', { name: 'Neural', level: 1 })).toBeAttached();
   await expect(view.getByText(/\d+ entries in \d+ areas?/)).toBeVisible();
   await expect(view.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Neural' })).toHaveAttribute('aria-checked', 'true');
   // The canvas names what it draws; the drawn labels have a list beside them for a screen reader.
@@ -77,23 +77,40 @@ test('lights a search, lists its matches with the words marked, and opens one', 
 test('makes its panels solid when the system asks to reduce transparency', async ({ page }) => {
   await openNeural(page, 'neural-lit', '&q=sqlite');
   await expect(page.getByRole('complementary', { name: 'What is lit' })).toBeVisible();
-  for (const panel of ['.neural-bar', '.neural-insp', '.neural-legend']) expect((await glass(page, panel)).backdrop).toContain('blur');
+  for (const panel of ['.neural-view .brain-tools', '.neural-insp', '.neural-legend']) expect((await glass(page, panel)).backdrop).toContain('blur');
 
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
   expect(await page.evaluate(() => matchMedia('(prefers-reduced-transparency: reduce)').matches)).toBe(true);
-  for (const panel of ['.neural-bar', '.neural-insp', '.neural-legend', '.neural-spark']) {
+  // The solid colour is the theme's panel colour, which the view sets as --g-solid.
+  const solid = await page.locator('.neural-view').evaluate((view) => {
+    const probe = document.createElement('div');
+    probe.style.background = getComputedStyle(view).getPropertyValue('--g-solid').trim();
+    view.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  });
+  expect(solid).toMatch(/^rgb\(\d+, \d+, \d+\)$/);
+  for (const panel of ['.neural-view .brain-tools', '.neural-insp', '.neural-legend', '.neural-spark']) {
     const style = await glass(page, panel);
     expect(style.backdrop, panel).toBe('none');
-    expect(style.background, panel).toBe('rgb(31, 33, 37)');
+    expect(style.background, panel).toBe(solid);
   }
 });
 
-test('switches to the Graph and back', async ({ page }) => {
+test('switches to the Graph and back, with the switch and search in the same places', async ({ page }) => {
   const errors = watchErrors(page);
   await openNeural(page);
-  await page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Graph' }).click();
+  const switcher = page.getByRole('radiogroup', { name: 'View' });
+  const place = async () => {
+    const [s, f] = [await switcher.boundingBox(), await page.locator('.brain-tools').boundingBox()];
+    return [s?.x, s?.y, s?.height, f && Math.round(f.x + f.width), f?.y].map((n) => Math.round(n ?? -1));
+  };
+  const neural = await place();
+  await switcher.getByRole('radio', { name: 'Graph' }).click();
   await expect(page.locator('.brain-host canvas')).toBeVisible();
+  expect(await place()).toEqual(neural);
   await expect(page.locator('.neural-view')).toHaveCount(0);
   // The Neural view lets its scene go when it closes.
   expect(await page.evaluate(() => (window as unknown as { skeinwiseNeural?: Hook }).skeinwiseNeural)).toBeUndefined();

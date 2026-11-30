@@ -236,3 +236,38 @@ export function themeVars(t: Theme): Record<string, string> {
     '--scrim': t.light ? 'rgba(40, 34, 26, 0.28)' : 'rgba(4, 6, 10, 0.6)',
   };
 }
+
+/** A colour with an alpha, as CSS. */
+function rgba(hex: string, a: number): string {
+  const [r, g, b] = hexToRgb(hex);
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+
+/**
+ * The Neural view's own colours in a theme: what its panels need beyond the app's tokens (the panels themselves are
+ * the Graph's), and the figure, which neural/scene.ts reads from the view. The figure is the ground's colour drawn towards the theme's secondary text (so each theme keeps its tint), with
+ * the theme's accent for what is lit and for the travelling light. Faint text is the secondary text, which keeps AA
+ * on the ground and the panels in every theme (test/web/themes.test.ts).
+ */
+export function neuralVars(t: Theme): Record<string, string> {
+  const L = t.light;
+  const fig = (k: number) => mix(t.ground, t.inkSoft, k);
+  const pulse = L ? mix(t.accent, t.ink, 0.35) : mix(t.accent, '#ffffff', 0.85);
+  return {
+    '--g-faint': t.inkSoft,
+    '--g-accent-text': mix(t.accent, t.ink, 0.2),
+    '--g-solid': t.panel,
+    '--g-edge': rgba(t.ink, L ? 0.14 : 0.1),
+    '--g-sel': rgba(t.ink, L ? 0.06 : 0.08),
+    '--g-mark': rgba(t.accent, 0.24),
+    '--content': t.ground,
+    '--nerve': fig(L ? 0.3 : 0.2),
+    '--nerve2': fig(L ? 0.48 : 0.36),
+    '--brain': fig(L ? 0.06 : 0.05),
+    '--brainEdge': fig(L ? 0.42 : 0.28),
+    '--gyri': fig(L ? 0.3 : 0.23),
+    '--point': fig(L ? 0.62 : 0.49),
+    '--pulse': pulse,
+    '--spark': pulse,
+  };
+}

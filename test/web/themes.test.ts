@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contrast, HEAT_FILL, mix, PALETTES, palette, pointColors, THEMES, theme, themeVars } from '../../web/src/themes.ts';
+import { contrast, HEAT_FILL, mix, neuralVars, PALETTES, palette, pointColors, THEMES, theme, themeVars } from '../../web/src/themes.ts';
 
 describe('themes', () => {
   it('has the six themes and seven palettes the spec names, in order', () => {
@@ -42,6 +42,24 @@ describe('themes', () => {
 
   it('keeps every point colour visible on its ground', () => {
     for (const t of THEMES) for (const p of PALETTES) for (const c of pointColors(p, t)) expect(contrast(c, t.ground)).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(THEMES.map((t) => [t.name, t] as const))('%s gives the Neural view its own colours, text at AA', (_, t) => {
+    const v = neuralVars(t);
+    for (const [k, c] of Object.entries(v)) expect(c, k).toMatch(/^(#[0-9a-f]{6}|rgba\(\d+, \d+, \d+, [\d.]+\))$/);
+    // The scene clears to the page, so the figure sits on the theme's ground.
+    expect(v['--content']).toBe(t.ground);
+    // The glass bar and cards are the panel over the page: their soft and accent text keep AA on both.
+    for (const bg of [t.ground, t.panel]) {
+      expect(contrast(v['--g-faint']!, bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(v['--g-accent-text']!, bg)).toBeGreaterThanOrEqual(4.5);
+    }
+    // The figure stands off the page, nerves faintest, then branches, then points, and the pulse stands out from all.
+    const off = (k: string) => contrast(v[k]!, t.ground);
+    expect(off('--nerve')).toBeGreaterThan(1.25);
+    expect(off('--nerve2')).toBeGreaterThan(off('--nerve'));
+    expect(off('--point')).toBeGreaterThan(off('--nerve2'));
+    expect(off('--pulse')).toBeGreaterThanOrEqual(4.5);
   });
 
   it('computes contrast and mixes like WCAG says', () => {
