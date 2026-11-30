@@ -30,8 +30,9 @@ export interface Toast {
   tone?: 'ok' | 'error';
 }
 
-/** How the Brain draws the record: the Neural view (a nervous system in 3D) or the Graph (today's point map). */
-export type BrainMode = 'neural' | 'graph';
+/** How the Brain draws the record: the Neural view (a nervous system in 3D), the Graph (today's point map), or the
+ * Galaxy view (two galaxies colliding, every entry a star). */
+export type BrainMode = 'neural' | 'graph' | 'galaxy';
 
 export interface Lit {
   ids: Set<number>;

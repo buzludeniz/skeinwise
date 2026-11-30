@@ -18,6 +18,7 @@ import { Settings } from './ui/Settings.tsx';
 import { TokenOnly } from './ui/TokenOnly.tsx';
 import { AddPanel } from './views/Add.tsx';
 import { BrainView } from './views/BrainView.tsx';
+import { GalaxyView } from './views/GalaxyView.tsx';
 import { NeuralView } from './views/NeuralView.tsx';
 import { Editor } from './views/Editor.tsx';
 import { FirstRun } from './views/FirstRun.tsx';
@@ -103,10 +104,10 @@ function MainView() {
   }
 }
 
-/** The Brain: the Neural view first, the Graph (every layout) one switch away. */
+/** The Brain: the Neural view first, the Graph (every layout) and the Galaxy view one switch away. */
 function BrainOrNeural() {
   const mode = useApp((s) => s.brainMode);
-  return mode === 'neural' ? <NeuralView /> : <BrainView />;
+  return mode === 'neural' ? <NeuralView /> : mode === 'galaxy' ? <GalaxyView /> : <BrainView />;
 }
 
 function PanelHost() {
