@@ -12,7 +12,10 @@
 // Colours are the view's CSS variables (galaxyVars in themes.ts), passed straight to the shaders as neural/scene.ts
 // does, so restyle() follows the app's theme. Space stays dark in every theme. With Reduce motion on, or on a software
 // renderer, the scene holds one still frame from the middle of the first collision, found by running the physics ahead
-// before the first frame is drawn. On a slow machine the quality steps down (?adaptive=0 turns that off).
+// a slice at a time between frames, so the page never waits long on it. Pause (setPaused) stops the motion where it
+// is. A new copy of the record with the same stars (a title, an area or a date changed) keeps the collision, its clock
+// and the camera; only a record whose stars changed starts it again. On a slow machine the quality steps down, and
+// back up when the frames have room again (?adaptive=0 turns that off).
 
 import {
   AdditiveBlending,
@@ -54,6 +57,7 @@ import {
   FADE_IN_SECONDS,
   FADE_OUT_SECONDS,
   MERGED_APART,
+  modelChange,
   seeded,
   sharesOf,
   startSim,
@@ -281,6 +285,8 @@ const lensFragment = /* glsl */ `
     vec2 px = vUv * uRes;
     vec2 src = px;
     for (int i = 0; i < 2; i++) {
+      // A hole that is off (merged into the other, or out of view) bends nothing.
+      if (uHole[i].w <= 0.0) continue;
       vec2 d = px - uHole[i].xy * uRes;
       float r2 = max(dot(d, d), 1.0);
       float e = uHole[i].z * uLens;
@@ -345,6 +351,9 @@ export interface GalaxySceneOptions {
   describe(entry: number, match: boolean): [string, string];
   onOpen(entry: number): void;
   onLost(): void;
+  /** Whether the motion is paused, and whether it can play at all (not on a software renderer): called as the scene
+   * starts and whenever either changes. */
+  onMotion?(state: { paused: boolean; canPlay: boolean }): void;
 }
 
 export interface GalaxyStats {
@@ -364,8 +373,23 @@ export interface GalaxyStats {
   /** How far apart the cores are, and whether their black holes are one yet. */
   apart: number;
   merged: boolean;
-  /** Holding a still frame (Reduce motion, or a software renderer). */
+  /** Holding still: paused (Pause, or Reduce motion), or on a software renderer. */
   still: boolean;
+  /** Paused by Pause or by Reduce motion. */
+  paused: boolean;
+  /** Making the still frame, a slice at a time. */
+  building: boolean;
+  /** The longest slice the last still frame took, and how long the last setModel took, in ms. */
+  buildSliceMs: number;
+  setModelMs: number;
+  /** How far the cycle has faded in (0 to 1). */
+  fade: number;
+  /** Whether the camera still frames the light itself (until a drag or a zoom, and again after Fit), and turns. */
+  framing: boolean;
+  turning: boolean;
+  /** How many models the scene has been given, and what the last one changed (modelChange). */
+  models: number;
+  change: 'none' | 'places' | 'shape';
   lens: boolean;
   lit: number;
   /** How far the camera is from the centre. */
@@ -377,8 +401,10 @@ export interface GalaxyScene {
   setLight(ids: Set<number> | null): void;
   /** Space the panels take at the top and right, so the collision centres in what is left. */
   setInsets(top: number, right: number): void;
-  /** Frames the whole scene from the usual angle, as a double-click does. */
+  /** Frames the whole scene from the usual angle, as a double-click does, and lets the camera frame itself again. */
   fit(): void;
+  /** Pauses the motion where it is, or plays it on from there. */
+  setPaused(paused: boolean): void;
   /** Reads the colours from the stage again, after the app's theme changed. */
   restyle(): void;
   /** Runs the current cycle on to this many seconds in (for screenshots and tests). */
@@ -391,7 +417,7 @@ export interface GalaxyScene {
 
 declare global {
   interface Window {
-    skeinwiseGalaxy?: { ready: boolean; webgl: boolean } & Partial<Pick<GalaxyScene, 'stats' | 'seek' | 'fit' | 'onScreen'>>;
+    skeinwiseGalaxy?: { ready: boolean; webgl: boolean } & Partial<Pick<GalaxyScene, 'stats' | 'seek' | 'fit' | 'onScreen' | 'setPaused'>>;
   }
 }
 
@@ -401,7 +427,7 @@ const FIT_R = 6.4;
 /** The least the scene frames when it frames itself: the merged galaxy, settled, fills the view about this far out. */
 const FRAME_MIN = 2.6;
 const VIEW = { el: 46, az: 28 };
-/** How long the scene is left alone before it turns again. */
+/** After Fit, how long the scene holds the view it framed before it turns again. */
 const RESUME_MS = 6000;
 /** Distant stars. */
 const FIELD = 3600;
@@ -417,14 +443,14 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
   const params = new URLSearchParams(location.search);
   const ADAPTIVE = params.get('adaptive') !== '0';
   const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
-  let still = motionQuery.matches;
+  // Paused starts as the system asks, follows it when it changes, and Pause (or P) sets it in between.
+  let paused = motionQuery.matches;
+  let still = paused;
 
   let renderer: WebGLRenderer;
   try {
     if (!window.WebGL2RenderingContext) return null;
-    const dpr0 = Math.min(window.devicePixelRatio || 1, 2);
     renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
-    void dpr0;
   } catch {
     return null;
   }
@@ -671,6 +697,7 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
   const currentDpr = () => Math.min(window.devicePixelRatio || 1, 2) * dprScale;
   const tanHalf = Math.tan((FOV * Math.PI) / 360);
   function layout() {
+    if (lost) return;
     W = Math.max(1, stage.clientWidth);
     H = Math.max(1, stage.clientHeight);
     const A = 120;
@@ -717,9 +744,12 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
   let litCount = 0;
   let posAttr: BufferAttribute | null = null;
   let litAttr: BufferAttribute | null = null;
+  /** The stars' halo for this record's size, before the quality takes some of it. */
+  let haloBase = 1;
   const physics = { sum: 0, n: 0, avg: 0 };
   // Framing: left alone, the camera follows how far the light reaches, out for the approach and the tails, in for the
-  // merged galaxy. A drag or a zoom stops it until the scene turns again.
+  // merged galaxy. A drag or a zoom stops it, and the turning, for good: the view stays where the person put it until
+  // Fit (or a double-click, or F) hands it back.
   let frameTarget = 0;
   let frameClock = 0;
   let userMoved = false;
@@ -779,33 +809,53 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
   }
 
 
+  /** The stars' and the glow's buffers, made for a model's number of stars. */
   function buildStars(m: GalaxyModel) {
     const n = m.ids.length;
-    const info = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) {
-      const g = m.galaxy[i]!;
-      const arms = Math.max(1, m.galaxies[g]!.arms.length);
-      const fresh = (1 - m.age[i]!) ** 2.2;
-      const tw = (Math.imul(m.ids[i]! | 0, 2654435761) >>> 0) / 4294967296;
-      info.set([arms > 1 ? m.arm[i]! / (arms - 1) : 0.35, g, fresh, tw], i * 4);
-    }
     starGeo.dispose();
     for (const k of Object.keys(starGeo.attributes)) starGeo.deleteAttribute(k);
     posAttr = new BufferAttribute(new Float32Array(n * 3), 3).setUsage(DynamicDrawUsage);
     litAttr = new BufferAttribute(new Float32Array(n), 1).setUsage(DynamicDrawUsage);
     starGeo.setAttribute('position', posAttr);
-    starGeo.setAttribute('aStar', new BufferAttribute(info, 4));
+    starGeo.setAttribute('aStar', new BufferAttribute(new Float32Array(n * 4), 4));
     starGeo.setAttribute('aLit', litAttr);
     starGeo.setDrawRange(0, n);
     // A small record's stars are bigger and brighter, a big one's smaller and fainter, so both read as galaxies.
     uSize.value = 0.05 * Math.min(1.9, Math.max(0.75, (2500 / Math.max(1, n)) ** 0.22));
     uGain.value = Math.min(1.8, Math.max(0.42, (5000 / Math.max(1, n)) ** 0.42));
-    uHalo.value = Math.min(1.6, Math.max(0.5, (3000 / Math.max(1, n)) ** 0.3));
-
+    haloBase = Math.min(1.6, Math.max(0.5, (3000 / Math.max(1, n)) ** 0.3));
+    uHalo.value = haloBase * (q.level >= 1 ? 0.6 : 1);
+    const gn = n ? gasFor(n) : 0;
+    gasGeo.dispose();
+    for (const k of Object.keys(gasGeo.attributes)) gasGeo.deleteAttribute(k);
+    gasAttr = new BufferAttribute(new Float32Array(gn * 3), 3).setUsage(DynamicDrawUsage);
+    gasGeo.setAttribute('position', gasAttr);
+    gasGeo.setAttribute('aGas', new BufferAttribute(new Float32Array(gn * 4), 4));
+    gasGeo.setDrawRange(0, 0);
+    // Fewer, so less overlap, in a big record whose stars already fill the disks.
+    uGasGain.value = 0.065 * Math.min(1.2, Math.max(0.55, (2000 / Math.max(1, n)) ** 0.18));
+    paintStars(m);
+  }
+  /** What each star and each of the glow's particles looks like: its colour along its galaxy's range (by arm), its
+   * galaxy, its brightness (by age) and its twinkle. Written into the buffers in place, so a model with the same stars
+   * repaints them without a new collision. */
+  function paintStars(m: GalaxyModel) {
+    const n = m.ids.length;
+    const info = starGeo.getAttribute('aStar') as BufferAttribute;
+    const a = info.array as Float32Array;
+    for (let i = 0; i < n; i++) {
+      const g = m.galaxy[i]!;
+      const arms = Math.max(1, m.galaxies[g]!.arms.length);
+      const fresh = (1 - m.age[i]!) ** 2.2;
+      const tw = (Math.imul(m.ids[i]! | 0, 2654435761) >>> 0) / 4294967296;
+      a.set([arms > 1 ? m.arm[i]! / (arms - 1) : 0.35, g, fresh, tw], i * 4);
+    }
+    info.needsUpdate = true;
     // The glow: its particles' colours, sizes and brightness, in the same disks.
     gasSource = buildGas(m, n ? gasFor(n) : 0);
     const gn = gasSource.ids.length;
-    const ginfo = new Float32Array(gn * 4);
+    const gattr = gasGeo.getAttribute('aGas') as BufferAttribute;
+    const ginfo = gattr.array as Float32Array;
     const gr = seeded(0x9a5);
     for (let i = 0; i < gn; i++) {
       const g = gasSource.galaxy[i]!;
@@ -814,14 +864,7 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
       const knot = crest > 0.55 && gr() < 0.09 ? 2 : 0;
       ginfo.set([arms > 1 ? gasSource.arm[i]! / (arms - 1) : 0.35, g + knot, 0.6 + 0.8 * gr(), 0.45 + 0.55 * crest], i * 4);
     }
-    gasGeo.dispose();
-    for (const k of Object.keys(gasGeo.attributes)) gasGeo.deleteAttribute(k);
-    gasAttr = new BufferAttribute(new Float32Array(gn * 3), 3).setUsage(DynamicDrawUsage);
-    gasGeo.setAttribute('position', gasAttr);
-    gasGeo.setAttribute('aGas', new BufferAttribute(ginfo, 4));
-    gasGeo.setDrawRange(0, gasActive(gn));
-    // Fewer, so less overlap, in a big record whose stars already fill the disks.
-    uGasGain.value = 0.065 * Math.min(1.2, Math.max(0.55, (2000 / Math.max(1, n)) ** 0.18));
+    gattr.needsUpdate = true;
   }
   /** The glow's particles drawn and moved: half of them once the quality has stepped down. */
   const gasActive = (gn: number) => (q.level >= 1 ? Math.floor(gn / 2) : gn);
@@ -837,18 +880,93 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
     cycleLen = cycleSeconds(enc);
     clock = 0;
     flash = 0;
+    showingStill = false;
   }
 
-  /** The still frame: the first cycle, run ahead to just after the first close pass. */
-  function holdStill() {
+  // ---- The still frame: the first cycle run on to STILL_SECONDS. That is 1,500 steps, half a second of work at the
+  // 20,000-star cap, so it is made a slice of steps at a time (BUILD_SLICE_MS each), with the page free between them,
+  // on simulations of its own. For the same stars the picture already there stays until it is ready; new stars wait
+  // unseen, as they do at the start of a cycle.
+  // The last one made is kept, so Reduce motion turning off and on again, or the same stars again, show it at once.
+  const STILL_STEPS = Math.round(STILL_SECONDS * STEPS_PER_SECOND);
+  const BUILD_SLICE_MS = 12;
+  type Build = { model: GalaxyModel; slowest: number; enc?: Encounter; len?: number; sim?: GalaxySim; gas?: GalaxySim | null };
+  let build: Build | null = null;
+  let stillFrame: { model: GalaxyModel; enc: Encounter; len: number; sim: GalaxySim; gas: GalaxySim | null } | null = null;
+  let showingStill = false;
+  let buildSliceMs = 0;
+  let setModelMs = 0;
+  let models = 0;
+  let lastChange: GalaxyStats['change'] = 'shape';
+  const copySim = (x: GalaxySim): GalaxySim => ({ ...x, pos: x.pos.slice(), vel: x.vel.slice(), cores: x.cores.slice() });
+  // A slice runs as a task of its own, after the page has had its turn (a message, which no timer clamps).
+  const channel = new MessageChannel();
+  let sliceDue = false;
+  channel.port1.onmessage = () => {
+    sliceDue = false;
+    buildSlice();
+  };
+  function nextSlice() {
+    if (sliceDue) return;
+    sliceDue = true;
+    channel.port2.postMessage(0);
+  }
+  function holdStill(hide: boolean) {
+    build = null;
     if (!model) return;
-    startCycle(0);
-    stepSim(sim!, Math.round(STILL_SECONDS * STEPS_PER_SECOND));
-    if (gas) stepSim(gas, sim!.steps);
-    clock = STILL_SECONDS;
+    const need = gasSource && gasSource.ids.length ? gasActive(gasSource.ids.length) : 0;
+    const kept = stillFrame;
+    if (kept && (kept.model === model || modelChange(kept.model, model) === 'none') && (kept.gas?.n ?? 0) >= need) {
+      install(kept.enc, kept.len, copySim(kept.sim), kept.gas ? copySim(kept.gas) : null);
+      return;
+    }
+    build = { model, slowest: 0 };
+    if (hide) {
+      sim = null;
+      gas = null;
+      enc = null;
+      uFade.value = 0;
+    }
+    nextSlice();
+    invalidate();
+  }
+  function buildSlice() {
+    const b = build;
+    if (!b || disposed || lost) return;
+    const t = performance.now();
+    if (!b.sim) {
+      b.enc = encounter(cycleSeed(0, b.model.ids.length), sharesOf(b.model));
+      b.sim = startSim(b.model, b.enc);
+      b.gas = gasSource && gasSource.ids.length ? startSim(gasSource, b.enc) : null;
+      if (b.gas) b.gas.n = gasActive(gasSource!.ids.length);
+      b.len = cycleSeconds(b.enc);
+    } else {
+      while (b.sim.steps < STILL_STEPS && performance.now() - t < BUILD_SLICE_MS) {
+        stepSim(b.sim, 1);
+        if (b.gas) stepSim(b.gas, 1);
+      }
+    }
+    b.slowest = Math.max(b.slowest, performance.now() - t);
+    if (b.sim.steps < STILL_STEPS) return nextSlice();
+    build = null;
+    buildSliceMs = b.slowest;
+    stillFrame = { model: b.model, enc: b.enc!, len: b.len!, sim: copySim(b.sim), gas: b.gas ? copySim(b.gas) : null };
+    install(b.enc!, b.len!, b.sim, b.gas ?? null);
+  }
+  function install(e: Encounter, len: number, s: GalaxySim, g: GalaxySim | null) {
+    enc = e;
+    sim = s;
+    gas = g;
+    if (gas && gasSource) gas.n = Math.min(gas.n, gasActive(gasSource.ids.length));
+    cycle = 0;
+    cycleLen = len;
+    clock = s.steps / STEPS_PER_SECOND;
+    flash = 0;
     uFade.value = 1;
+    showingStill = true;
     upload();
     if (!userMoved) frameNow();
+    invalidate();
   }
 
   function advance(dt: number) {
@@ -883,6 +1001,7 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
       (gasAttr.array as Float32Array).set(gas.pos.subarray(0, gas.n * 3));
       gasAttr.needsUpdate = true;
     }
+    gasGeo.setDrawRange(0, gas ? gas.n : 0);
   }
 
   // ---- Where the cores and their black holes are drawn, each frame.
@@ -1041,6 +1160,9 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
   // ---- Hover: the nearest star within 10 px gets the tip; a click on it opens it.
   let hoverAt: [number, number] | null = null;
   let hovered = -1;
+  // The entry the tip's words are for, and whether it was lit: they are written again only when either changes.
+  let tipFor = -1;
+  let tipLit = false;
   function updateHover() {
     hovered = -1;
     if (!hoverAt || !sim || !model) {
@@ -1077,10 +1199,14 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
     hovered = model.ids[best]!;
     const s = toScreen(p[best * 3]!, p[best * 3 + 1]!, p[best * 3 + 2]!);
     const lit = !!litIds?.has(hovered);
-    const [a, b] = o.describe(hovered, lit);
-    const lines = tip.children;
-    if (lines[0]) lines[0].textContent = a;
-    if (lines[1]) lines[1].textContent = b;
+    if (hovered !== tipFor || lit !== tipLit) {
+      tipFor = hovered;
+      tipLit = lit;
+      const [a, b] = o.describe(hovered, lit);
+      const lines = tip.children;
+      if (lines[0]) lines[0].textContent = a;
+      if (lines[1]) lines[1].textContent = b;
+    }
     if (s) {
       const left = Math.min(Math.round(s[0] + 12), W - 260);
       tip.style.transform = `translate(${Math.max(4, left)}px, ${Math.max(4, Math.round(s[1] - 44))}px)`;
@@ -1119,9 +1245,10 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
     if (hovered >= 0) o.onOpen(hovered);
   };
 
-  // ---- Fit: fly back to the usual angle and distance.
+  // ---- Fit: fly back to the usual angle and distance, and hand the camera back to the scene.
   let tween: { t0: number; ms: number; from: Spherical; to: Spherical } | null = null;
   function fit() {
+    userMoved = false;
     const from = new Spherical().setFromVector3(camera.position);
     const to = new Spherical(frameDistance(), ((90 - VIEW.el) * Math.PI) / 180, from.theta);
     tween = { t0: performance.now(), ms: 900, from, to };
@@ -1142,13 +1269,15 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
   let resumeTimer = 0;
   function resumeLater() {
     clearTimeout(resumeTimer);
-    if (still || disposed) return;
+    if (still || disposed || lost) return;
     resumeTimer = window.setTimeout(() => {
-      if (still || disposed || tween) return;
+      if (still || disposed || lost || tween || userMoved) return;
       controls.autoRotate = true;
       invalidate();
     }, RESUME_MS);
   }
+  // A drag or a zoom (OrbitControls starts on the wheel too) takes the camera: no turning and no framing after it, so
+  // the view isn't taken back a few seconds later. Fit gives it back.
   const onStart = () => {
     userMoved = true;
     clearTimeout(resumeTimer);
@@ -1157,8 +1286,38 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
     hoverAt = null;
     tip.hidden = true;
   };
-  const onEnd = () => resumeLater();
   const onChange = () => invalidate();
+
+  // ---- Pause and play. Pause holds the scene where it is; Reduce motion turning on shows the still frame. Play runs
+  // on from where it held, turning and framing again only if the person hasn't moved the camera since the last Fit.
+  function setStill(next: boolean, toStillFrame: boolean) {
+    paused = next;
+    const was = still;
+    still = paused || software;
+    uMotion.value = still ? 0 : 1;
+    if (still) {
+      clearTimeout(resumeTimer);
+      controls.autoRotate = false;
+      // The turn stops where it is, rather than coasting on for a second or two under the damping.
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = true;
+      if (!was && toStillFrame) holdStill(false);
+    } else if (was) {
+      if (build) {
+        build = null;
+        if (!sim) {
+          startCycle(0);
+          upload();
+        }
+      }
+      showingStill = false;
+      last = 0;
+      controls.autoRotate = !userMoved;
+    }
+    o.onMotion?.({ paused, canPlay: !software });
+    invalidate();
+  }
 
   // ---- The loop: while the collision runs, every frame; when still, only when something changes.
   let raf = 0;
@@ -1168,12 +1327,37 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
   let inFrame = false;
   let frames = 0;
   let disposed = false;
+  // The graphics card took the context back: nothing is drawn or moved again (the view shows its card).
+  let lost = false;
   let software = false;
   const t0 = performance.now();
-  const q = { level: 0, sum: 0, n: 0, since: 0, avg: 0 };
+  // Adaptive quality, judged over each 2 s of running frames by their intervals and the main thread's work in them.
+  // Frames slow and uneven, or the main thread full, step the quality down. Frames slow but as steady as a clock, with
+  // the main thread mostly idle, are a cadence: a browser's cap (Safari's Low Power Mode and Chrome's Energy Saver hold
+  // pages to 30 fps) or a GPU that just misses each refresh. One step down tells them apart: if the frames come no
+  // faster, it was a cap, so the step is taken back and that cadence left alone. After sustained good frames (fast, or
+  // steady at the cadence with room to spare) the quality steps back up, waiting twice as long whenever a step up had
+  // to be taken back.
+  const WINDOW_MS = 2000;
+  const q = {
+    level: 0,
+    since: 0,
+    gaps: [] as number[],
+    work: 0,
+    avg: 0,
+    windows: 0,
+    /** A cadence (ms) found to be a cap, not the scene's doing. */
+    cap: 0,
+    /** A step down taken to test a steady cadence: the level it came from, and the cadence. */
+    probe: null as { from: number; cadence: number } | null,
+    good: 0,
+    /** Good windows wanted before a step up, and the window of the last one. */
+    upAfter: 5,
+    upAt: -1,
+  };
   function invalidate() {
     dirty = true;
-    if (!raf && !inFrame && visible && !disposed) raf = requestAnimationFrame(frame);
+    if (!raf && !inFrame && visible && !disposed && !lost) raf = requestAnimationFrame(frame);
   }
   function render(now: number) {
     renderer.info.reset();
@@ -1193,47 +1377,90 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
     if (hoverAt) updateHover();
     frames++;
   }
-  function stepQuality() {
-    q.level += 1;
+  /** Sets the quality: 0 full; 1 without the lens, with less halo and half the glow's particles; 2 at one device pixel
+   * per CSS pixel; 3 at three quarters of that. */
+  function setQuality(level: number) {
+    q.level = Math.max(0, Math.min(3, level));
     const d = Math.min(window.devicePixelRatio || 1, 2);
-    if (q.level === 1) {
-      uLens.value = 0;
-      uHalo.value *= 0.6;
-      if (gasSource) {
-        const gn = gasActive(gasSource.ids.length);
-        gasGeo.setDrawRange(0, gn);
-        if (gas) gas.n = gn;
+    uLens.value = q.level >= 1 ? 0 : 1;
+    uHalo.value = haloBase * (q.level >= 1 ? 0.6 : 1);
+    // Fewer of the glow's particles at once; more again only from the next cycle, as those left out stopped moving.
+    if (gas && gasSource) gas.n = Math.min(gas.n, gasActive(gasSource.ids.length));
+    if (gas) gasGeo.setDrawRange(0, gas.n);
+    const scale = q.level >= 3 ? 0.75 / d : q.level >= 2 ? Math.min(1, 1 / d) : 1;
+    if (scale !== dprScale) {
+      dprScale = scale;
+      layout();
+    }
+    invalidate();
+  }
+  function judgeQuality() {
+    const gaps = q.gaps.sort((a, b) => a - b);
+    const n = gaps.length;
+    const med = gaps[Math.floor(n / 2)]!;
+    q.avg = gaps.reduce((k, x) => k + x, 0) / n;
+    const work = q.work / n;
+    const steady = gaps.filter((x) => Math.abs(x - med) <= 0.15 * med).length / n >= 0.85 && work < 0.5 * med;
+    const slow = med > 22;
+    q.windows++;
+    physics.avg = physics.n ? physics.sum / physics.n : 0;
+    physics.sum = 0;
+    physics.n = 0;
+    if (q.probe) {
+      // The window after a test step down: no faster means a cap, so the step is taken back.
+      const { from, cadence } = q.probe;
+      q.probe = null;
+      q.good = 0;
+      if (med > 0.8 * cadence) {
+        q.cap = cadence;
+        setQuality(from);
       }
-    } else if (q.level === 2) dprScale = Math.min(1, 1 / d);
-    else if (q.level === 3) dprScale = 0.75 / d;
-    if (q.level === 2 || q.level === 3) layout();
+      return;
+    }
+    const atCap = steady && q.cap > 0 && Math.abs(med - q.cap) <= 0.15 * q.cap;
+    if (slow && !atCap) {
+      q.good = 0;
+      if (q.level >= 3) return;
+      if (q.upAt >= 0 && q.windows - q.upAt <= 3) q.upAfter = Math.min(60, q.upAfter * 2);
+      if (steady) q.probe = { from: q.level, cadence: med };
+      setQuality(q.level + 1);
+      return;
+    }
+    if (q.level > 0 && (steady || work < 10)) {
+      if (++q.good >= q.upAfter) {
+        q.good = 0;
+        q.upAt = q.windows;
+        setQuality(q.level - 1);
+      }
+    } else q.good = 0;
   }
   function frame(now: number) {
     raf = 0;
+    if (lost || disposed) return;
     inFrame = true;
+    const began = performance.now();
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
-    if (last && ADAPTIVE && q.level < 3 && now - last < 250 && !still) {
+    const timing = last && ADAPTIVE && !still && now - last < 250;
+    if (timing) {
       if (!q.since) q.since = now;
-      q.sum += now - last;
-      q.n += 1;
-      if (now - q.since > 2000) {
-        q.avg = q.sum / q.n;
-        physics.avg = physics.n ? physics.sum / physics.n : 0;
-        physics.sum = 0;
-        physics.n = 0;
-        if (q.avg > 22) stepQuality();
-        q.sum = 0;
-        q.n = 0;
-        q.since = now;
-      }
+      q.gaps.push(now - last);
     }
     last = now;
     if (!still) advance(dt);
-    if (!still && controls.autoRotate && !tween && sim) follow(dt);
+    if (!still && !userMoved && !tween && sim) follow(dt);
     const moved = stepTween(now) || controls.update(dt);
     if (!still || moved || dirty) {
       render(now);
       dirty = false;
+    }
+    if (timing) {
+      q.work += performance.now() - began;
+      if (now - q.since > WINDOW_MS && q.gaps.length >= 8) {
+        judgeQuality();
+        q.gaps = [];
+        q.work = 0;
+        q.since = now;
+      }
     }
     inFrame = false;
     if (!visible || disposed) {
@@ -1243,8 +1470,8 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
     if (!still || moved || controls.autoRotate || tween || dirty) raf = requestAnimationFrame(frame);
     else {
       last = 0;
-      q.sum = 0;
-      q.n = 0;
+      q.gaps = [];
+      q.work = 0;
       q.since = 0;
     }
   }
@@ -1255,28 +1482,23 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
       raf = 0;
     }
     last = 0;
-    q.sum = 0;
-    q.n = 0;
+    q.gaps = [];
+    q.work = 0;
     q.since = 0;
     if (visible) invalidate();
   };
-  const onMotion = () => {
-    const wasStill = still;
-    still = motionQuery.matches || software;
-    uMotion.value = still ? 0 : 1;
-    if (still) {
-      clearTimeout(resumeTimer);
-      controls.autoRotate = false;
-      if (!wasStill) holdStill();
-    } else if (wasStill) {
-      startCycle(0);
-      upload();
-      resumeLater();
-    }
-    invalidate();
-  };
+  // Reduce motion turning on shows the still frame; turning off plays on from it.
+  const onMotion = () => setStill(motionQuery.matches, true);
   const onLost = (ev: Event) => {
     ev.preventDefault();
+    lost = true;
+    build = null;
+    clearTimeout(resumeTimer);
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    hoverAt = null;
+    tip.hidden = true;
+    for (const el of names) el.style.opacity = '0';
     o.onLost();
   };
   const onDbl = () => fit();
@@ -1288,7 +1510,6 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
   canvas.addEventListener('dblclick', onDbl);
   canvas.addEventListener('webglcontextlost', onLost);
   controls.addEventListener('start', onStart);
-  controls.addEventListener('end', onEnd);
   controls.addEventListener('change', onChange);
   document.addEventListener('visibilitychange', onVisibility);
   motionQuery.addEventListener('change', onMotion);
@@ -1301,27 +1522,46 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
   const rendererName = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown';
   if (ADAPTIVE && /swiftshader|llvmpipe|softpipe|software/i.test(rendererName)) {
-    while (q.level < 3) stepQuality();
+    setQuality(3);
     software = true;
     still = true;
     uMotion.value = 0;
     controls.autoRotate = false;
   }
+  o.onMotion?.({ paused, canPlay: !software });
 
   const api: GalaxyScene = {
+    // A new copy of the record (loadRecord runs after a save, organising, an import, a hub's edit, an agent's request)
+    // restarts the collision only when its stars changed: an entry added or removed, a new sample past the cap, or an
+    // entry moving galaxy (modelChange's 'shape'). With the same stars, the collision runs on with its clock, its fade
+    // and the camera; new areas and dates repaint the stars now and take their places from the next cycle.
     setModel(m) {
+      const t = performance.now();
+      const change = model ? modelChange(model, m) : 'shape';
       model = m;
-      buildStars(m);
-      if (still) holdStill();
-      else {
-        startCycle(0);
-        upload();
+      models++;
+      lastChange = change;
+      if (change === 'shape') {
+        build = null;
+        buildStars(m);
+        if (still) holdStill(true);
+        else {
+          startCycle(0);
+          upload();
+        }
+      } else if (change === 'places') {
+        paintStars(m);
+        // The still frame is made again for the new places; the one shown stays until it is ready.
+        if (still && (build || showingStill)) holdStill(false);
       }
+      tipFor = -1;
       applyLight();
       invalidate();
+      setModelMs = performance.now() - t;
     },
     setLight(ids) {
       litIds = ids && ids.size ? ids : null;
+      tipFor = -1;
       applyLight();
     },
     setInsets(top, right) {
@@ -1331,15 +1571,23 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
       layout();
     },
     fit,
+    setPaused(p) {
+      if (p !== paused) setStill(p, false);
+    },
     restyle() {
       const next = readPalette(stage);
       for (const k of THEME_KEYS) pal[k].copy(next[k]);
       invalidate();
     },
     seek(seconds) {
-      if (!sim || !model) return;
+      if (!model) return;
+      // A still frame being made gives way: the cycle runs from its start instead.
+      if (build || !sim) {
+        build = null;
+        startCycle(0);
+      }
       const steps = Math.round(Math.min(seconds, cycleLen - 0.1) * STEPS_PER_SECOND);
-      if (steps < sim.steps) {
+      if (steps < sim!.steps) {
         startCycle(cycle);
       }
       const wasMerged = sim!.mergedAt >= 0;
@@ -1351,7 +1599,7 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
       uFade.value = still ? 1 : Math.min(1, clock / FADE_IN_SECONDS, (cycleLen - clock) / FADE_OUT_SECONDS);
       upload();
       if (!userMoved && !tween) frameNow();
-      render(performance.now());
+      if (!lost) render(performance.now());
     },
     onScreen() {
       const out: [number, number, number][] = [];
@@ -1365,7 +1613,7 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
       return out;
     },
     stats() {
-      render(performance.now());
+      if (!lost) render(performance.now());
       const info = renderer.info;
       return {
         stars: model?.ids.length ?? 0,
@@ -1382,6 +1630,15 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
         apart: sim ? apart(sim.cores) : 0,
         merged: !!sim && sim.mergedAt >= 0,
         still,
+        paused,
+        building: !!build,
+        buildSliceMs,
+        setModelMs,
+        fade: uFade.value,
+        framing: !userMoved,
+        turning: controls.autoRotate,
+        models,
+        change: lastChange,
         lens: uLens.value > 0,
         lit: litCount,
         distance: camera.position.length(),
@@ -1389,6 +1646,8 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
     },
     dispose() {
       disposed = true;
+      build = null;
+      channel.port1.close();
       clearTimeout(resumeTimer);
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
@@ -1402,7 +1661,6 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
       motionQuery.removeEventListener('change', onMotion);
       resize.disconnect();
       controls.removeEventListener('start', onStart);
-      controls.removeEventListener('end', onEnd);
       controls.removeEventListener('change', onChange);
       controls.dispose();
       for (const g of [skyGeo, fieldGeo, glowGeo, starGeo, gasGeo, holeGeo, lensQuad.geometry]) g.dispose();
@@ -1426,6 +1684,6 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
       layout();
     }
   }
-  window.skeinwiseGalaxy = { ready: true, webgl: true, stats: api.stats, seek: api.seek, fit: api.fit, onScreen: api.onScreen };
+  window.skeinwiseGalaxy = { ready: true, webgl: true, stats: api.stats, seek: api.seek, fit: api.fit, onScreen: api.onScreen, setPaused: api.setPaused };
   return api;
 }

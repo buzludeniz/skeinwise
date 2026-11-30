@@ -1,8 +1,10 @@
 // The Galaxy view (web/src/views/GalaxyView.tsx, web/src/galaxy/) on the e2e record: it opens with every entry a star
 // in one of two galaxies, its switch and tools sit where the Graph's and the Neural view's do, a search lights stars and
-// fills the inspector, a star shows a tip and opens its entry, Reduce motion holds one still frame, a browser without
-// WebGL2 gets a card that offers the Graph, a phone gets no sideways scroll, axe finds nothing serious, and at the
-// 20,000-star cap the collision keeps its frame budget.
+// fills the inspector, a star shows a tip and opens its entry, Reduce motion holds one still frame, Pause (or P) holds
+// the motion and plays it on, a reload with the same stars keeps the collision running, a person's zoom stays until Fit,
+// a lost graphics context stops the drawing, a browser without WebGL2 gets a card that offers the Graph, a phone gets
+// no sideways scroll, axe finds nothing serious, and at the 20,000-star cap the collision keeps its frame budget and
+// its still frame is made without a long task.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,9 +20,32 @@ const expect = baseExpect.configure({ timeout: 30_000 });
 interface Hook {
   ready: boolean;
   webgl: boolean;
-  stats(): { stars: number; calls: number; still: boolean; seconds: number; frames: number; lit: number; apart: number; quality: number; physicsMs: number; renderer: string };
+  stats(): {
+    stars: number;
+    calls: number;
+    still: boolean;
+    paused: boolean;
+    building: boolean;
+    buildSliceMs: number;
+    setModelMs: number;
+    cycle: number;
+    seconds: number;
+    fade: number;
+    framing: boolean;
+    turning: boolean;
+    models: number;
+    change: 'none' | 'places' | 'shape';
+    distance: number;
+    frames: number;
+    lit: number;
+    apart: number;
+    quality: number;
+    physicsMs: number;
+    renderer: string;
+  };
   seek(seconds: number): void;
   onScreen(): [number, number, number][];
+  setPaused(paused: boolean): void;
 }
 
 const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').trim();
@@ -38,6 +63,8 @@ async function openGalaxy(page: Page, seed = 'galaxy', extra = ''): Promise<void
   await expect(page.locator('.galaxy-view canvas')).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as unknown as { skeinwiseGalaxy?: Hook }).skeinwiseGalaxy?.ready ?? false)).toBe(true);
   await expect.poll(() => stats(page).then((s) => s.stars)).toBeGreaterThan(0);
+  // Held still, the still frame is made a slice at a time after the stars arrive.
+  await expect.poll(() => stats(page).then((s) => s.building)).toBe(false);
 }
 
 /** The switch's box, and the tools' right edge, top and height (the Graph's tools hold more, so they reach further
@@ -82,14 +109,15 @@ test('keeps the switch and the tools where the Graph and the Neural view have th
   // The Galaxy view lets its scene go when it closes.
   await expect(page.locator('.galaxy-view')).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { skeinwiseGalaxy?: Hook }).skeinwiseGalaxy)).toBeUndefined();
-  // The Neural view's tools are the Galaxy view's (the same search and Fit), so there the whole box matches.
+  // The Neural view's tools are the same search and Fit, without Galaxy's Pause, so its tools end where these do and
+  // at the same height.
   await switcher.getByRole('radio', { name: 'Neural' }).click();
   await expect(page.locator('.neural-view canvas')).toBeVisible();
-  const neural = await controls(page, true);
+  const neural = await controls(page);
   await switcher.getByRole('radio', { name: 'Galaxy' }).click();
   await expect(page.locator('.galaxy-view canvas')).toBeVisible();
   await expect(page.locator('.neural-view')).toHaveCount(0);
-  expect(await controls(page, true)).toEqual(neural);
+  expect(await controls(page)).toEqual(neural);
   expect(errors).toEqual([]);
 });
 
@@ -161,6 +189,142 @@ test('holds one still frame, mid-collision, when the system asks for less motion
   // With motion allowed again, the cycle runs.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect.poll(() => stats(page).then((s) => s.still)).toBe(false);
+});
+
+test('pauses the motion beside Fit, and plays it on with the button or P', async ({ page }) => {
+  const errors = watchErrors(page);
+  // Adaptive quality off, so the software renderer draws the collision moving.
+  await openGalaxy(page, 'galaxy', '&adaptive=0');
+  const tools = page.locator('.brain-tools');
+  const pause = tools.getByRole('button', { name: 'Pause', exact: true });
+  await expect(pause).toHaveAttribute('aria-pressed', 'false');
+  await expect(pause).toHaveAttribute('aria-keyshortcuts', 'P');
+  // Right after Fit.
+  const fitBox = (await tools.getByRole('button', { name: 'Fit' }).boundingBox())!;
+  const pauseBox = (await pause.boundingBox())!;
+  expect(pauseBox.x).toBeGreaterThan(fitBox.x + fitBox.width - 1);
+  expect(Math.abs(pauseBox.y - fitBox.y)).toBeLessThan(2);
+  await expect.poll(() => stats(page).then((s) => s.seconds)).toBeGreaterThan(1);
+
+  // Hovered and clicked with the collision running.
+  await pause.hover();
+  await expect(pause).toHaveAttribute('title', 'Pause the motion (P)');
+  await pause.click();
+  await expect(pause).toHaveAttribute('aria-pressed', 'true');
+  await expect(pause).toHaveAttribute('title', 'Play the motion (P)');
+  const a = await stats(page);
+  expect(a.paused).toBe(true);
+  expect(a.still).toBe(true);
+  expect(a.turning).toBe(false);
+  await page.waitForTimeout(1200);
+  const b = await stats(page);
+  expect(b.seconds).toBe(a.seconds);
+  // stats() draws a frame of its own; past that, nothing redraws while paused.
+  expect(b.frames - a.frames).toBeLessThanOrEqual(2);
+
+  // P plays it on from where it held, in the same cycle.
+  await page.keyboard.press('p');
+  await expect(pause).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => stats(page).then((s) => s.seconds)).toBeGreaterThan(b.seconds);
+  const c = await stats(page);
+  expect(c.cycle).toBe(a.cycle);
+  expect(c.still).toBe(false);
+  expect(c.turning).toBe(true);
+  // And P pauses it again.
+  await page.keyboard.press('P');
+  await expect(pause).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('keeps the collision, its clock and the camera when the record reloads with the same stars', async ({ page }) => {
+  const errors = watchErrors(page);
+  // The command bar's note reloads the record. Its line isn't kept (the record stays as it is), and the record that
+  // comes back is changed here: first only its titles, then one entry's area.
+  await page.route(
+    (url) => url.pathname === '/api/daily',
+    (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
+  );
+  let edit: ((cols: unknown[][]) => void) | null = null;
+  await page.route(
+    (url) => url.pathname === '/api/brain',
+    async (route) => {
+      if (!edit) return route.continue();
+      const res = await route.fetch();
+      const wire = (await res.json()) as { points: unknown[][] };
+      edit(wire.points);
+      await route.fulfill({ response: res, json: wire });
+    },
+  );
+  await openGalaxy(page, 'galaxy', '&adaptive=0');
+  await expect.poll(() => stats(page).then((s) => s.seconds)).toBeGreaterThan(3);
+
+  const reload = async () => {
+    const before = await stats(page);
+    await page.keyboard.press('ControlOrMeta+k');
+    const bar = page.getByRole('dialog', { name: 'Command bar' });
+    await bar.getByRole('combobox').fill('note hello');
+    await expect(bar.getByRole('option').first()).toContainText('Add to today’s note');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => stats(page).then((s) => s.models)).toBe(before.models + 1);
+    return [before, await stats(page)] as const;
+  };
+
+  // New titles: nothing the scene draws changed.
+  edit = (cols) => {
+    cols[8] = (cols[8] as string[]).map((label) => `${label} (renamed)`);
+  };
+  let [before, after] = await reload();
+  expect(after.change).toBe('none');
+  expect(after.cycle).toBe(before.cycle);
+  expect(after.seconds).toBeGreaterThanOrEqual(before.seconds);
+  expect(after.fade).toBe(1);
+  // An entry moved to another area: its colour now, its place from the next cycle, and the clock runs on.
+  edit = (cols) => {
+    const folders = cols[5] as number[];
+    folders[0] = folders[0] === 0 ? 1 : 0;
+  };
+  [before, after] = await reload();
+  expect(after.change).not.toBe('shape');
+  expect(after.cycle).toBe(before.cycle);
+  expect(after.seconds).toBeGreaterThanOrEqual(before.seconds);
+  expect(after.fade).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('leaves the camera where a person put it until Fit', async ({ page }) => {
+  await openGalaxy(page, 'galaxy', '&adaptive=0');
+  expect((await stats(page)).framing).toBe(true);
+  const box = (await page.locator('.galaxy-canvas').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, -600);
+  await expect.poll(() => stats(page).then((s) => s.framing)).toBe(false);
+  // Once the zoom has settled, the camera stays put: no framing and no turning, well past the old 6 s.
+  await page.waitForTimeout(1000);
+  const zoomed = await stats(page);
+  expect(zoomed.turning).toBe(false);
+  await page.waitForTimeout(7000);
+  const later = await stats(page);
+  expect(later.distance).toBeCloseTo(zoomed.distance, 3);
+  expect(later.turning).toBe(false);
+  expect(later.seconds).toBeGreaterThan(zoomed.seconds);
+  // Fit hands the camera back.
+  await page.locator('.brain-tools').getByRole('button', { name: 'Fit' }).click();
+  await expect.poll(() => stats(page).then((s) => s.framing)).toBe(true);
+});
+
+test('stops drawing when the graphics card takes its context back', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openGalaxy(page, 'galaxy', '&adaptive=0');
+  await expect.poll(() => stats(page).then((s) => s.frames)).toBeGreaterThan(5);
+  await page.evaluate(() => document.querySelector<HTMLCanvasElement>('.galaxy-canvas')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext());
+  await expect(page.getByText('The Galaxy view stopped drawing')).toBeVisible();
+  const a = await stats(page);
+  await page.waitForTimeout(1000);
+  const b = await stats(page);
+  // No frame after the card: the loop stopped, and the collision with it.
+  expect(b.frames).toBe(a.frames);
+  expect(b.seconds).toBe(a.seconds);
+  expect(errors).toEqual([]);
 });
 
 test('offers the Graph where the browser has no WebGL2', async ({ page }) => {
@@ -311,6 +475,29 @@ test.describe('at the cap', () => {
     // The work fits a 60 fps frame, and even a slow frame keeps to the 30 fps floor.
     expect(quantile(work, 0.5), 'median main-thread ms a frame').toBeLessThan(16.7);
     expect(quantile(work, 0.9), '90th percentile main-thread ms a frame').toBeLessThan(33.4);
+    expect(errors).toEqual([]);
+  });
+
+  test('makes the still frame of 20,000 stars a slice at a time, never one long task', async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const record = JSON.stringify(packBrain(bigRecord(20_000, 25_000)));
+    await page.route(
+      (url) => url.pathname === '/api/brain',
+      (route) => route.fulfill({ status: 200, contentType: 'application/json', body: record }),
+    );
+    const errors = watchErrors(page);
+    await openGalaxy(page, 'galaxy', '&adaptive=0');
+    const s = await stats(page);
+    expect(s.stars).toBe(20_000);
+    expect(s.still).toBe(true);
+    expect(s.seconds).toBeGreaterThan(8);
+    const report = { buildSliceMs: round(s.buildSliceMs), setModelMs: round(s.setModelMs) };
+    test.info().annotations.push({ type: 'galaxy still frame at the cap', description: JSON.stringify(report) });
+    console.log(`galaxy still frame at the cap: ${JSON.stringify(report)}`);
+    // Each task well under the 50 ms a long task starts at.
+    expect(s.buildSliceMs, 'slowest slice of the still frame, ms').toBeLessThan(50);
+    expect(s.setModelMs, 'setModel, ms').toBeLessThan(50);
     expect(errors).toEqual([]);
   });
 });

@@ -35,6 +35,12 @@
   background: color-mix(in srgb, var(--panel) var(--g-glass), transparent);
 }
 
+/* Pause, beside Fit: pressed while the motion is held. */
+.galaxy-view .brain-tools .btn[aria-pressed='true'] {
+  background: var(--accent-wash);
+  color: var(--ink);
+}
+
 /* Each galaxy's name, above its core until the two become one; the scene moves and fades them. */
 .galaxy-name {
   position: absolute;

@@ -1,6 +1,7 @@
 // The Galaxy view's model: the record as two galaxies falling into each other, and the physics that moves them. Every
 // drawn entry is one star. The record splits in two: chats in one galaxy and notes (and files) in the other when it has
-// enough of both, else its earlier half and its later half. In each galaxy the spiral arms are its areas (folders).
+// enough of both, else its earlier half and its later half. A record too small for two galaxies of a few stars each is
+// one galaxy, turning on its own. In each galaxy the spiral arms are its areas (folders).
 // Newer entries shine brighter and sit close along their arm's crest; older ones are fainter and spread through the
 // disk, as a real galaxy's young stars trace its arms and its old ones fill the rest.
 //
@@ -22,13 +23,15 @@ import type { BrainData } from '../types.ts';
 // ---------------------------------------------------------------------------------------------------------------
 // The record as two galaxies.
 
-/** How the record was split: chats and notes, or its earlier and later halves. */
-export type GalaxySplit = 'kind' | 'time';
+/** How the record was split: chats and notes, its earlier and later halves, or not at all (one galaxy). */
+export type GalaxySplit = 'kind' | 'time' | 'one';
 
 /** The most named arms a galaxy has; past it, the smallest areas share the last arm, as Other. */
 export const ARMS = 5;
 /** The smaller side of a chats and notes split must hold at least this share of the entries, else time splits it. */
 export const MIN_SHARE = 0.08;
+/** The fewest stars a galaxy of two may have: a record that can't give both this many is one galaxy. */
+export const MIN_GALAXY = 3;
 
 export interface GalaxyArm {
   name: string;
@@ -48,6 +51,7 @@ export interface GalaxyModel {
   split: GalaxySplit;
   /** For a time split: the time (ms) the later galaxy starts at. */
   splitAt: number;
+  /** The two galaxies; for one galaxy, the second is empty (no name, no stars, no arms). */
   galaxies: [GalaxySide, GalaxySide];
   /** Per star, in the record's order: the entry's id, its galaxy (0 or 1), its arm, and its age (0 newest to 1 oldest
    * in its galaxy). */
@@ -61,24 +65,28 @@ export interface GalaxyModel {
   total: number;
 }
 
-/** Splits the record into two galaxies and its areas into their arms. */
+/** Splits the record into two galaxies (or keeps it as one) and its areas into their arms. */
 export function buildGalaxyModel(brain: BrainData): GalaxyModel {
   const pts = brain.points;
   const n = pts.length;
   const chats = pts.reduce((k, p) => k + (p[1] === 0 ? 1 : 0), 0);
   const notes = pts.reduce((k, p) => k + (p[1] === 1 ? 1 : 0), 0);
   const files = n - chats - notes;
-  const byKind = n > 1 && Math.min(chats, n - chats) >= Math.max(1, Math.ceil(MIN_SHARE * n));
+  const split: GalaxySplit = Math.min(chats, n - chats) >= Math.max(MIN_GALAXY, Math.ceil(MIN_SHARE * n)) ? 'kind' : n >= 2 * MIN_GALAXY ? 'time' : 'one';
   const galaxy = new Uint8Array(n);
   let splitAt = 0;
-  if (byKind) for (let i = 0; i < n; i++) galaxy[i] = pts[i]![1] === 0 ? 0 : 1;
-  else {
-    // The earlier half and the later half: the later galaxy starts at the median time.
-    const times = pts.map((p) => p[7]).sort((a, b) => a - b);
-    splitAt = times[Math.floor(n / 2)] ?? 0;
-    for (let i = 0; i < n; i++) galaxy[i] = pts[i]![7] >= splitAt ? 1 : 0;
+  if (split === 'kind') for (let i = 0; i < n; i++) galaxy[i] = pts[i]![1] === 0 ? 0 : 1;
+  else if (split === 'time') {
+    // The earlier half and the later half, by rank: oldest first (an entry without a time first of all), ties by id,
+    // so entries that share a time still split evenly. The later galaxy starts at its first entry's time.
+    const order = pts.map((_, i) => i).sort((a, b) => timeOf(pts[a]!) - timeOf(pts[b]!) || pts[a]![0] - pts[b]![0]);
+    const half = Math.floor(n / 2);
+    for (let r = half; r < n; r++) galaxy[order[r]!] = 1;
+    splitAt = timeOf(pts[order[half]!]!);
+    if (!Number.isFinite(splitAt)) splitAt = 0;
   }
-  const names: [string, string] = byKind ? ['Chats', files === 0 ? 'Notes' : notes === 0 ? 'Files' : 'Notes and files'] : ['Earlier', 'Later'];
+  const kinds = files === 0 ? 'Notes' : notes === 0 ? 'Files' : 'Notes and files';
+  const names: [string, string] = split === 'kind' ? ['Chats', kinds] : split === 'time' ? ['Earlier', 'Later'] : ['The record', ''];
 
   const arm = new Uint8Array(n);
   const age = new Float32Array(n);
@@ -108,7 +116,7 @@ export function buildGalaxyModel(brain: BrainData): GalaxyModel {
 
   const ids = pts.map((p) => p[0]);
   return {
-    split: byKind ? 'kind' : 'time',
+    split,
     splitAt,
     galaxies: sides,
     ids,
@@ -118,6 +126,30 @@ export function buildGalaxyModel(brain: BrainData): GalaxyModel {
     starOf: new Map(ids.map((id, i) => [id, i])),
     total: brain.total ?? n,
   };
+}
+
+/** An entry's time for ordering; one without a time (sent as null) comes first. */
+const timeOf = (p: BrainData['points'][number]) => (typeof p[7] === 'number' && Number.isFinite(p[7]) ? p[7] : -Infinity);
+
+/**
+ * What changed between two models of the record, for the scene: 'shape' when the stars are not the same entries in
+ * the same order in the same galaxies (an entry added or removed, a new sample past the cap, an entry moving galaxy),
+ * so the collision must start again; 'places' when they are, but an entry's area or age moved (organising, a hub's
+ * edit, an entry's date), which changes where its star starts and its colour; 'none' when nothing the physics or the
+ * colours read changed (a title, a label).
+ */
+export function modelChange(a: GalaxyModel, b: GalaxyModel): 'none' | 'places' | 'shape' {
+  const n = a.ids.length;
+  if (a.split !== b.split || n !== b.ids.length) return 'shape';
+  for (let i = 0; i < n; i++) if (a.ids[i] !== b.ids[i] || a.galaxy[i] !== b.galaxy[i]) return 'shape';
+  for (let g = 0; g < 2; g++) if (a.galaxies[g as 0 | 1].arms.length !== b.galaxies[g as 0 | 1].arms.length) return 'places';
+  for (let g = 0; g < 2; g++) {
+    const x = a.galaxies[g as 0 | 1].arms;
+    const y = b.galaxies[g as 0 | 1].arms;
+    for (let k = 0; k < x.length; k++) if (x[k]!.count !== y[k]!.count) return 'places';
+  }
+  for (let i = 0; i < n; i++) if (a.arm[i] !== b.arm[i] || a.age[i] !== b.age[i]) return 'places';
+  return 'none';
 }
 
 export interface GalaxyLight {
@@ -233,13 +265,17 @@ const norm = (a: number[]): [number, number, number] => {
  * disk always turns the same way as the orbit (prograde), which throws out the long tails; the other is tilted steeply,
  * or now and then turns against it, which spreads it into a fan instead.
  * The orbit lies in the y = 0 plane (the view looks down on it at an angle) but starts from a different side each time.
+ * With one galaxy (a share of 0 on one side), there is no encounter: the empty side weighs nothing and both cores sit
+ * still at the centre, so the one galaxy turns on its own, its disk tilted as a prograde one would be.
  */
 export function encounter(seed: number, shares: [number, number] = [0.5, 0.5]): Encounter {
   const r = seeded(hash32(seed + 1013));
-  const mass = shares.map((s) => 0.78 + 0.44 * Math.min(1, Math.max(0, s))) as [number, number];
+  const lone = shares[0] <= 0 ? 1 : shares[1] <= 0 ? 0 : -1;
+  const mass = shares.map((s, g) => (lone < 0 ? 0.78 + 0.44 * Math.min(1, Math.max(0, s)) : g === lone ? 1.22 : 0)) as [number, number];
   const bulge: [number, number] = [BULGE_M * mass[0], BULGE_M * mass[1]];
   const halo: [number, number] = [HALO_M * mass[0], HALO_M * mass[1]];
-  const radius = shares.map((s) => Math.min(2.1, Math.max(1.15, 1.2 + 0.62 * Math.sqrt(Math.max(0, s) / 0.5)))) as [number, number];
+  const disk = (s: number) => Math.min(2.1, Math.max(1.15, 1.2 + 0.62 * Math.sqrt(Math.max(0, s) / 0.5)));
+  const radius = shares.map((s) => disk(lone < 0 ? s : 1)) as [number, number];
   const M = bulge[0] + bulge[1] + halo[0] + halo[1];
   const pericentre = 1.55 + r() * 0.55;
   // A nearly parabolic orbit in the softened potential, slightly bound so the second pass comes back in time.
@@ -278,6 +314,10 @@ export function encounter(seed: number, shares: [number, number] = [0.5, 0.5]): 
   const other = r() < 0.25 ? 122 + r() * 28 : 38 + r() * 26;
   const spinOther = tilt(other, r() * Math.PI * 2);
   const spin: Encounter['spin'] = pro === 0 ? [spinPro, spinOther] : [spinOther, spinPro];
+  if (lone >= 0) {
+    cores.fill(0);
+    return { seed, bulge, halo, radius, spin: [spinPro, spinPro], cores, pericentre: 0 };
+  }
   return { seed, bulge, halo, radius, spin, cores, pericentre };
 }
 
@@ -346,7 +386,8 @@ export function startSim(model: Pick<GalaxyModel, 'ids' | 'galaxy' | 'arm' | 'ag
     const vz = 0.03 * vc * gauss(r(), r());
     for (let k = 0; k < 3; k++) vel[i * 3 + k] = enc.cores[o + 3 + k]! + vc * (-sn * e1[k]! + c * e2[k]!) + vz * s[k]!;
   }
-  return { enc, n, pos, vel, cores: Float64Array.from(enc.cores), steps: 0, mergedAt: -1 };
+  // Cores that start as one (a lone galaxy) are merged from the first step, so nothing flashes as they "meet".
+  return { enc, n, pos, vel, cores: Float64Array.from(enc.cores), steps: 0, mergedAt: apart(enc.cores) < MERGED_APART ? 0 : -1 };
 }
 
 /** How far apart the two cores are. */

@@ -1,6 +1,6 @@
-// The Galaxy view's model (web/src/galaxy/model.ts): how the record splits into two galaxies, which arm each area takes,
-// that an encounter is the same for the same seed, that the physics brings the two cores together inside a cycle, and
-// the glow's particles that ride along with the stars.
+// The Galaxy view's model (web/src/galaxy/model.ts): how the record splits into two galaxies (or stays one), which arm
+// each area takes, that an encounter is the same for the same seed, that the physics brings the two cores together
+// inside a cycle, the glow's particles that ride along with the stars, and what a new copy of the record changed.
 
 import { describe, expect, it } from 'vitest';
 import type { BrainData, BrainPoint } from '../../src/server/queries.ts';
@@ -17,6 +17,8 @@ import {
   encounter,
   lightGalaxy,
   MERGED_APART,
+  MIN_GALAXY,
+  modelChange,
   seeded,
   sharesOf,
   startSim,
@@ -78,7 +80,7 @@ describe('the Galaxy model', () => {
 
   it('names the second galaxy for what it holds', () => {
     const notesOnly = brain(
-      mixed.points.filter((p) => p[1] !== 2),
+      [...mixed.points.filter((p) => p[1] !== 2), [7, 1, 0, 1, 0, 0, -1, t('2025-07-01T00:00:00Z'), 'Beds']],
       mixed.folders,
     );
     expect(buildGalaxyModel(notesOnly).galaxies[1].name).toBe('Notes');
@@ -95,6 +97,75 @@ describe('the Galaxy model', () => {
     for (let i = 0; i < 40; i++) expect(m.galaxy[i]).toBe(many(40, 3, 40).points[i]![7] >= m.splitAt ? 1 : 0);
     // With no chats at all, the same.
     expect(buildGalaxyModel(many(40, 3, 0)).split).toBe('time');
+  });
+
+  it('splits by rank, so entries that share a time still make two even halves', () => {
+    // Ten notes at one moment: a split at the median time put all ten in the later galaxy.
+    const same = many(10, 2, 0);
+    for (const p of same.points) p[7] = t('2025-01-01T00:00:00Z');
+    const m = buildGalaxyModel(same);
+    expect(m.split).toBe('time');
+    expect(m.galaxies.map((g) => g.count)).toEqual([5, 5]);
+    expect(m.splitAt).toBe(t('2025-01-01T00:00:00Z'));
+    // Ties go by id: the five oldest ids are the earlier galaxy.
+    expect([...m.galaxy]).toEqual([0, 0, 0, 0, 0, 1, 1, 1, 1, 1]);
+    // An odd number gives the later galaxy the extra one, and an entry without a time counts as oldest.
+    const odd = many(9, 2, 0);
+    odd.points[8]![7] = null as unknown as number;
+    const o = buildGalaxyModel(odd);
+    expect(o.galaxies.map((g) => g.count)).toEqual([4, 5]);
+    expect(o.galaxy[8]).toBe(0);
+    expect(o.splitAt).toBe(odd.points[3]![7]);
+  });
+
+  it('draws a record too small for two galaxies as one', () => {
+    for (const n of [1, 2, 2 * MIN_GALAXY - 1]) {
+      const m = buildGalaxyModel(many(n, 2, 0));
+      expect(m.split, `${n} entries`).toBe('one');
+      expect(m.galaxies[0].count).toBe(n);
+      expect(m.galaxies[1]).toEqual({ name: '', count: 0, arms: [] });
+      expect([...m.galaxy].every((g) => g === 0)).toBe(true);
+      expect(sharesOf(m)).toEqual([1, 0]);
+    }
+    // Enough for two of MIN_GALAXY each: a time split.
+    const two = buildGalaxyModel(many(2 * MIN_GALAXY, 2, 0));
+    expect(two.split).toBe('time');
+    expect(two.galaxies.map((g) => g.count)).toEqual([MIN_GALAXY, MIN_GALAXY]);
+    // A kind split needs MIN_GALAXY on each side too: 2 chats and 3 notes are one galaxy.
+    expect(buildGalaxyModel(brain(mixed.points.slice(1, 6), mixed.folders)).split).toBe('one');
+    expect(buildGalaxyModel(mixed).split).toBe('kind');
+  });
+
+  it('turns one galaxy on its own: no second core, no collision, merged from the start', () => {
+    const m = buildGalaxyModel(many(5, 2, 0));
+    const enc = encounter(cycleSeed(0, 5), sharesOf(m));
+    expect([...enc.cores].every((v) => v === 0)).toBe(true);
+    expect(enc.bulge[1] + enc.halo[1]).toBe(0);
+    const sim = startSim(m, enc);
+    expect(sim.mergedAt).toBe(0);
+    stepSim(sim, Math.round(20 * STEPS_PER_SECOND));
+    expect(apart(sim.cores)).toBe(0);
+    expect(Math.hypot(sim.cores[0]!, sim.cores[1]!, sim.cores[2]!)).toBe(0);
+    for (const v of sim.pos) expect(Number.isFinite(v)).toBe(true);
+    // Its stars stay in their disk round the one core.
+    for (let i = 0; i < sim.n; i++) expect(Math.hypot(sim.pos[i * 3]!, sim.pos[i * 3 + 1]!, sim.pos[i * 3 + 2]!)).toBeLessThan(4);
+    // And all of the glow is in it.
+    expect(buildGas(m, 200).galaxy.every((g) => g === 0)).toBe(true);
+  });
+
+  it('tells the scene whether a new copy of the record changed its stars', () => {
+    const base = many(60, 4, 3);
+    const a = buildGalaxyModel(base);
+    const copy = (f: (p: BrainPoint, i: number) => BrainPoint) => buildGalaxyModel(brain(base.points.map(f), base.folders));
+    // The same record again, or only titles changed: nothing the scene draws.
+    expect(modelChange(a, buildGalaxyModel(base))).toBe('none');
+    expect(modelChange(a, copy((p) => [...p.slice(0, 8), `${p[8]} (renamed)`] as BrainPoint))).toBe('none');
+    // An entry moved to another area: the same stars, in new places.
+    expect(modelChange(a, copy((p, i) => (i === 5 ? ([...p.slice(0, 5), (p[5] + 1) % 4, ...p.slice(6)] as BrainPoint) : p)))).toBe('places');
+    // An entry added, or one changing galaxy (a note made a chat): new stars.
+    const added = brain([...base.points, [999, 1, 0, 1, -1, 0, -1, t('2026-01-01T00:00:00Z'), 'New']], base.folders);
+    expect(modelChange(a, buildGalaxyModel(added))).toBe('shape');
+    expect(modelChange(a, copy((p, i) => (i === 1 ? ([p[0], 0, ...p.slice(2)] as BrainPoint) : p)))).toBe('shape');
   });
 
   it('makes each galaxy’s biggest areas its arms, the rest sharing Other', () => {
@@ -227,8 +298,7 @@ describe('the Galaxy model', () => {
     expect(sim.n).toBe(3000);
     // A record of one entry has one galaxy, and all the glow goes to it.
     const one = buildGalaxyModel(brain(mixed.points.slice(0, 1), mixed.folders));
-    const side = one.galaxies[0].count ? 0 : 1;
-    expect(one.galaxies[side ? 0 : 1].count).toBe(0);
-    expect(buildGas(one, 100).galaxy.every((g) => g === side)).toBe(true);
+    expect(one.galaxies.map((g) => g.count)).toEqual([1, 0]);
+    expect(buildGas(one, 100).galaxy.every((g) => g === 0)).toBe(true);
   });
 });

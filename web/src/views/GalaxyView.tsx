@@ -1,12 +1,13 @@
 // The Galaxy view: the record as two galaxies colliding in deep space, every entry a star, a black hole at each core.
 // Chats make one galaxy and notes and files the other (or, when the record is nearly all one kind, its earlier and later
-// halves); each galaxy's spiral arms are its areas, and newer entries shine brighter. The two fall together, swing
-// through each other throwing out tidal tails, and merge, over and over, each time from a new angle. A search lights its
-// stars and lists them in the inspector, as in the Neural view. The 3D scene (galaxy/scene.ts, with three.js) loads on
-// first use; the physics is galaxy/model.ts.
+// halves; a record of only a few entries is one galaxy); each galaxy's spiral arms are its areas, and newer entries
+// shine brighter. The two fall together, swing through each other throwing out tidal tails, and merge, over and over,
+// each time from a new angle. Pause (P), beside Fit, holds the motion where it is. A search lights its stars and lists
+// them in the inspector, as in the Neural view. The 3D scene (galaxy/scene.ts, with three.js) loads on first use; the
+// physics is galaxy/model.ts.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Focus, Plus } from 'lucide-preact';
+import { Focus, Pause, Plus } from 'lucide-preact';
 import { clearLight, go, openEntry, setBrainMode } from '../actions.ts';
 import { fmtDate, fmtNum, plural } from '../format.ts';
 import { buildGalaxyModel, lightGalaxy, type GalaxyModel } from '../galaxy/model.ts';
@@ -43,6 +44,8 @@ export function GalaxyView() {
   const insp = useRef<HTMLElement>(null);
   const [scene, setScene] = useState<GalaxyScene | null>(null);
   const [failed, setFailed] = useState<'webgl' | 'load' | 'lost' | null>(null);
+  // Whether the motion is paused (Reduce motion starts it paused), and whether it can play (not on a software renderer).
+  const [motion, setMotion] = useState({ paused: false, canPlay: true });
 
   // What the tip needs, read fresh each time through a ref.
   const live = useRef({ brain, model });
@@ -62,6 +65,7 @@ export function GalaxyView() {
           describe: (id, match) => describe(id, match, live.current.brain, live.current.model),
           onOpen: (id) => openEntry(id),
           onLost: () => setFailed('lost'),
+          onMotion: setMotion,
         });
         if (made) setScene(made);
         else setFailed('webgl');
@@ -100,15 +104,19 @@ export function GalaxyView() {
     return () => ro.disconnect();
   }, [scene, lit, compact]);
 
-  // As in the Graph: Esc puts the lit stars back, and F frames the whole scene.
+  // As in the Graph: Esc puts the lit stars back, and F frames the whole scene. P pauses the motion or plays it.
   const keyScene = useRef(scene);
   keyScene.current = scene;
+  const keyMotion = useRef(motion);
+  keyMotion.current = motion;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector('.side-panel, .modal-open')) return;
       if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return;
+      const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
       if (e.key === 'Escape') clearLight();
-      else if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) keyScene.current?.fit();
+      else if ((e.key === 'f' || e.key === 'F') && plain) keyScene.current?.fit();
+      else if ((e.key === 'p' || e.key === 'P') && plain && keyMotion.current.canPlay) keyScene.current?.setPaused(!keyMotion.current.paused);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -154,6 +162,19 @@ export function GalaxyView() {
           <LightSearch />
           <Button icon={Focus} kind="quiet" title="Frame the whole scene (F)" onClick={() => scene?.fit()}>
             {compact ? undefined : 'Fit'}
+          </Button>
+          {/* A toggle: its name stays Pause, and pressed means paused. */}
+          <Button
+            icon={Pause}
+            kind="quiet"
+            aria-label="Pause"
+            aria-pressed={motion.paused || !motion.canPlay}
+            aria-keyshortcuts="P"
+            disabled={!scene || !motion.canPlay}
+            title={!motion.canPlay ? 'Held still: this browser draws in software' : motion.paused ? 'Play the motion (P)' : 'Pause the motion (P)'}
+            onClick={() => scene?.setPaused(!motion.paused)}
+          >
+            {compact ? undefined : 'Pause'}
           </Button>
         </div>
       </div>
@@ -206,6 +227,14 @@ export function GalaxyView() {
 function Legend({ model }: { model: GalaxyModel }) {
   const [a, b] = model.galaxies;
   const drawn = model.ids.length;
+  if (model.split === 'one')
+    return (
+      <>
+        <strong>{plural(model.total, 'entry', 'entries')} in one galaxy</strong>
+        {drawn < model.total && ` (${fmtNum(drawn)} drawn as stars)`}, too few to make two. Spiral arms are areas, every star
+        an entry, the newest brightest. Drag to turn, scroll to zoom, double-click to fit.
+      </>
+    );
   return (
     <>
       <strong>{plural(model.total, 'entry', 'entries')} in two galaxies</strong>
@@ -227,7 +256,12 @@ function areaOf(id: number, model: GalaxyModel): string | undefined {
 /** What the inspector says about the lit entries: how many in each galaxy, and on which arms. */
 function litNote(model: GalaxyModel, ids: Set<number>): string {
   const light = lightGalaxy(model, ids);
-  const parts = model.galaxies.map((g, i) => (light.perGalaxy[i] ? `${fmtNum(light.perGalaxy[i]!)} in ${g.name}` : null)).filter(Boolean);
+  const parts =
+    model.split === 'one'
+      ? light.stars
+        ? [`${fmtNum(light.stars)} drawn as ${light.stars === 1 ? 'a star' : 'stars'}`]
+        : []
+      : model.galaxies.map((g, i) => (light.perGalaxy[i] ? `${fmtNum(light.perGalaxy[i]!)} in ${g.name}` : null)).filter(Boolean);
   const arms = new Map<string, number>();
   model.galaxies.forEach((g, i) => g.arms.forEach((a, k) => light.perArm[i as 0 | 1][k] && arms.set(a.name, (arms.get(a.name) ?? 0) + light.perArm[i as 0 | 1][k]!)));
   const named = [...arms].sort((x, y) => y[1] - x[1]).map(([name]) => name);
@@ -240,6 +274,7 @@ function litNote(model: GalaxyModel, ids: Set<number>): string {
 /** What the canvas says to a screen reader. */
 function summary(model: GalaxyModel): string {
   const [a, b] = model.galaxies;
+  if (model.split === 'one') return `The record as one galaxy, every entry a star: ${plural(a.count, 'star')}, with its areas as spiral arms.`;
   return `The record as two galaxies colliding, every entry a star: ${a.name}, ${plural(a.count, 'star')}, and ${b.name}, ${plural(b.count, 'star')}, with their areas as spiral arms.`;
 }
 
@@ -248,7 +283,7 @@ function describe(id: number, match: boolean, brain: BrainData | null, model: Ga
   const s = model?.starOf.get(id);
   const p = s !== undefined ? brain?.points[s] : undefined;
   const point = p && p[0] === id ? p : brain?.points.find((x) => x[0] === id);
-  const galaxy = model && s !== undefined ? model.galaxies[model.galaxy[s]!]!.name : undefined;
+  const galaxy = model && s !== undefined && model.split !== 'one' ? model.galaxies[model.galaxy[s]!]!.name : undefined;
   const area = model ? areaOf(id, model) : undefined;
   const title = point?.[8] ? (point[8].length > 64 ? `${point[8].slice(0, 63)}…` : point[8]) : 'Untitled';
   const meta = [match ? 'Matches' : null, area, galaxy, point ? fmtDate(point[7]) : null].filter(Boolean).join(' · ');
@@ -261,24 +296,27 @@ function Outline({ model }: { model: GalaxyModel }) {
   const light = lit ? lightGalaxy(model, lit.ids) : null;
   return (
     <div class="sr-only">
-      <h2>Galaxies</h2>
+      <h2>{model.split === 'one' ? 'Galaxy' : 'Galaxies'}</h2>
       <ul>
-        {model.galaxies.map((g, i) => (
-          <li key={g.name}>
-            {g.name}, {plural(g.count, 'entry', 'entries')}
-            {light?.perGalaxy[i] ? `, ${fmtNum(light.perGalaxy[i]!)} lit` : ''}
-            {g.arms.length > 0 && (
-              <ul>
-                {g.arms.map((a, k) => (
-                  <li key={a.name}>
-                    {a.name}, {plural(a.count, 'entry', 'entries')}
-                    {light?.perArm[i as 0 | 1][k] ? `, ${fmtNum(light.perArm[i as 0 | 1][k]!)} lit` : ''}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
+        {model.galaxies.map(
+          (g, i) =>
+            g.count > 0 && (
+              <li key={g.name}>
+                {g.name}, {plural(g.count, 'entry', 'entries')}
+                {light?.perGalaxy[i] ? `, ${fmtNum(light.perGalaxy[i]!)} lit` : ''}
+                {g.arms.length > 0 && (
+                  <ul>
+                    {g.arms.map((a, k) => (
+                      <li key={a.name}>
+                        {a.name}, {plural(a.count, 'entry', 'entries')}
+                        {light?.perArm[i as 0 | 1][k] ? `, ${fmtNum(light.perArm[i as 0 | 1][k]!)} lit` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ),
+        )}
       </ul>
     </div>
   );
