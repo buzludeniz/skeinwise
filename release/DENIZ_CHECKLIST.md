@@ -88,3 +88,19 @@ job fails, because the package doesn't exist yet. Then `gh run download <run id>
 `shasum -a 256 -c SHA256SUMS`, and `npm publish skeinwise-1.0.0.tgz --access public`. Re-run the failed jobs:
 publish sees the same bytes on npm and passes, and the GitHub release follows. Add the trusted publisher (step 3) for
 1.0.1.
+
+## Every release with a UI change: the README's screenshots and clips
+
+The README opens on clips and screenshots of the app, and they are kept current: every pull request that changes how
+the app looks or moves runs `pnpm media` again and commits `docs/media` in the same pull request, so the README never
+shows an older app than the one it describes.
+```sh
+brew install ffmpeg webp       # once: ffmpeg for the MP4s, img2webp for the animated WebPs
+pnpm media                     # builds the web app, runs the demo record on its own port, writes docs/media
+pnpm media galaxy views        # or only the files named
+git add docs/media && git status --short docs/media
+```
+It runs only the demo record, never yours, and never on the app's own ports; the token stays out of every image. Look
+at each picture and clip before you commit it. The README links them at
+`https://raw.githubusercontent.com/buzludeniz/skeinwise/main/docs/media/`, so a new file shows there once the pull
+request is merged. `docs/` is not in the npm package.
