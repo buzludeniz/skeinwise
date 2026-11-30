@@ -13,7 +13,7 @@ const expect = baseExpect.configure({ timeout: 30_000 });
 /** What the scene leaves on the page for tests and measuring (web/src/neural/scene.ts). */
 interface Hook {
   ready: boolean;
-  stats(): { triangles: number; shown: number };
+  stats(): { triangles: number; shown: number; figure: 'z-anatomy' | 'built' };
 }
 
 const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').trim();
@@ -51,6 +51,26 @@ test('opens the Brain on the Neural view, with its areas and nerves named', asyn
   const stats = await page.evaluate(() => (window as unknown as { skeinwiseNeural: Hook }).skeinwiseNeural.stats());
   expect(stats.triangles).toBeGreaterThan(10_000);
   expect(stats.shown).toBeGreaterThan(0);
+  // The figure is the Z-Anatomy model (public/models), fetched and read without a warning.
+  expect(stats.figure).toBe('z-anatomy');
+  // Its credit, as CC BY-SA 4.0 asks: the source, the licence and what was changed.
+  await expect(view.getByRole('link', { name: 'Z-Anatomy' })).toHaveAttribute('href', 'https://www.z-anatomy.com');
+  await expect(view.getByRole('link', { name: 'CC BY-SA 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by-sa/4.0/');
+  const changes = await page.request.get('/models/LICENSE.txt');
+  expect(await changes.text()).toContain('Parts removed');
+  expect(errors).toEqual([]);
+});
+
+test('draws the built figure when asked, or when the model cannot be had', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openNeural(page, 'neural', '&figure=built');
+  expect(await page.evaluate(() => (window as unknown as { skeinwiseNeural: Hook }).skeinwiseNeural.stats().figure)).toBe('built');
+  // Without the query, a model that will not load (here a 404) falls back to the built figure too.
+  await page.route('**/models/nervous-system.glb.gz', (route) => route.fulfill({ status: 404, body: '' }));
+  await openNeural(page);
+  expect(await page.evaluate(() => (window as unknown as { skeinwiseNeural: Hook }).skeinwiseNeural.stats().figure)).toBe('built');
+  await expect(page.locator('.neural-labels text.nl-nerve').first()).toBeAttached();
+  await expect(page.getByRole('link', { name: 'Z-Anatomy' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

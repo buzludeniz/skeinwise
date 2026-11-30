@@ -263,6 +263,17 @@
   color: var(--ink-soft);
 }
 
+.neural-credit {
+  display: block;
+  margin-top: 2px;
+}
+
+.neural-credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .neural-spark.glass {
   display: flex;
   align-items: center;

@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { LICENSES_FILE, notice, noticesFile, packageRoot, thirdPartyLicenses } from '../release/third-party.ts';
+import { LICENSES_FILE, notice, noticesFile, packageRoot, thirdPartyLicenses, vendoredNotices } from '../release/third-party.ts';
 
 const root = join(import.meta.dirname, '..');
 
@@ -93,6 +93,21 @@ describe('the build plugin', () => {
     expect(emitted[0]?.fileName).toBe(LICENSES_FILE);
     expect(emitted[0]?.type).toBe('asset');
     expect(emitted[0]?.source).toContain('lib 1.2.3 (MIT)\n\nLib licence');
+  });
+
+  it('adds what comes from no package: the copied meshopt decoder and the Z-Anatomy model, after the packages', () => {
+    const emitted: { source: string }[] = [];
+    const generate = thirdPartyLicenses().generateBundle as (this: unknown, options: unknown, bundle: unknown) => void;
+    const pkg = fakePackage('lib', '1.2.3', { LICENSE: 'Lib licence' });
+    generate.call({ emitFile: (f: (typeof emitted)[number]) => emitted.push(f) }, {}, { 'a.js': { type: 'chunk', moduleIds: [`${pkg}/index.js`] } });
+    const text = emitted[0]!.source;
+    expect(text.indexOf('lib 1.2.3 (MIT)')).toBeLessThan(text.indexOf('The page also ships these'));
+    expect(text).toContain('meshoptimizer reference decoder (web/src/neural/vendor/meshopt-decoder.js), 1.3.0 (MIT)');
+    expect(text).toContain('Copyright (c) 2016-2026 Arseny Kapoulkine');
+    expect(text).toContain('(models/nervous-system.glb.gz), Skeinwise adaptation (CC BY-SA 4.0)');
+    expect(text).toContain('https://www.z-anatomy.com');
+    expect(text).toContain('https://creativecommons.org/licenses/by-sa/4.0/');
+    expect(vendoredNotices().map((n) => n.license)).toEqual(['MIT', 'CC BY-SA 4.0']);
   });
 
   it('runs only in the build, and the page build uses it', () => {

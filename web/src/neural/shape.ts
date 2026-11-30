@@ -527,10 +527,23 @@ export const LOBE_GLOW: [number, number, number, number][] = [
   [0.28, -0.55, -0.6, 0.8],
 ];
 
+/** What the scene needs of a set of tubes: each vertex's position and group, and a fresh geometry to draw. */
+export interface TubeSet {
+  readonly pos: ArrayLike<number>;
+  readonly group: ArrayLike<number>;
+  readonly n: number;
+  geometry(): BufferGeometry;
+}
+
+/** A figure the scene can draw: the one built here, or the Z-Anatomy model (anatomy.ts), which stands in for it. */
 export interface Figure {
+  kind: 'z-anatomy' | 'built';
   brain: BufferGeometry;
-  tubes: Tubes;
-  halos: Tubes;
+  tubes: TubeSet;
+  /** The glow round the tubes: thicker tubes of its own, or, when haloInflate is above 0, the tubes themselves pushed
+   * out by that much along their normals. */
+  halos: TubeSet;
+  haloInflate: number;
   /** For each nerve, its slots, and its main branch (for its label). */
   slots: Slot[][];
   mains: Vector3[][];
@@ -538,6 +551,15 @@ export interface Figure {
   outline: Vector3[];
   /** Where a new entry with no nerve yet lands: the top of the cord. */
   cordTop: Vector3;
+  /** The height where each level's nerves leave the cord, which is lit down to the lowest lit one. */
+  levelY: (level: number) => number;
+  /** Each lobe's label point and glow (see AREA_AT and LOBE_GLOW). */
+  areaAt: [number, number, number][];
+  lobeGlow: [number, number, number, number][];
+  /** The point the figure turns about, and the height and width a view fits on screen. */
+  target: Vector3;
+  fitH: number;
+  fitW: number;
   genMs: number;
 }
 
@@ -672,5 +694,22 @@ export function buildFigure(): Figure {
   const outline: Vector3[] = [];
   for (let i = 0, step = Math.max(1, Math.floor(bpos.count / 400)); i < bpos.count; i += step) outline.push(v3(bpos.getX(i), bpos.getY(i), bpos.getZ(i)));
 
-  return { brain, tubes, halos, slots, mains, outline, cordTop: cord[2]!.clone(), genMs: performance.now() - t0 };
+  return {
+    kind: 'built',
+    brain,
+    tubes,
+    halos,
+    haloInflate: 0,
+    slots,
+    mains,
+    outline,
+    cordTop: cord[2]!.clone(),
+    levelY,
+    areaAt: AREA_AT,
+    lobeGlow: LOBE_GLOW,
+    target: v3(0, -1.64, -0.2),
+    fitH: 5.35,
+    fitW: 3.6,
+    genMs: performance.now() - t0,
+  };
 }

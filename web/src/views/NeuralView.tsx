@@ -60,6 +60,8 @@ export function NeuralView() {
   const insp = useRef<HTMLElement>(null);
   const [scene, setScene] = useState<NeuralScene | null>(null);
   const [failed, setFailed] = useState<'webgl' | 'load' | 'lost' | null>(null);
+  /** Which figure is drawn; the Z-Anatomy one carries its credit in the legend (CC BY-SA 4.0 asks for it). */
+  const [figureKind, setFigureKind] = useState<'z-anatomy' | 'built' | null>(null);
 
   // What the tip and the scene's labels need, read fresh each time through a ref.
   const live = useRef({ brain, model });
@@ -69,9 +71,12 @@ export function NeuralView() {
     let gone = false;
     let made: NeuralScene | null = null;
     import('../neural/scene.ts')
-      .then(({ createNeuralScene }) => {
+      .then(async ({ createNeuralScene, loadFigure }) => {
+        // The Z-Anatomy model, fetched once a page; the built figure if it cannot be had.
+        const figure = await loadFigure();
         if (gone || !stage.current || !canvas.current || !labels.current || !tip.current) return;
         made = createNeuralScene({
+          figure,
           stage: stage.current,
           canvas: canvas.current,
           labels: labels.current,
@@ -81,8 +86,10 @@ export function NeuralView() {
           onOpen: (id) => openEntry(id),
           onLost: () => setFailed('lost'),
         });
-        if (made) setScene(made);
-        else setFailed('webgl');
+        if (made) {
+          setScene(made);
+          setFigureKind(figure.kind);
+        } else setFailed('webgl');
       })
       .catch(() => !gone && setFailed('load'));
     return () => {
@@ -222,6 +229,23 @@ export function NeuralView() {
             {model.kind === 'hub' ? 'Lobes are areas, nerves are hubs' : model.kind === 'project' ? 'Lobes are areas, nerves are projects' : 'Lobes are areas, nerves are sources'}
             , points are entries. Drag to turn, scroll to zoom, double-click to face front.
             {model.hiddenGroups > 0 && ` ${plural(model.hiddenGroups, 'smaller group')} are in the Graph.`}
+            {figureKind === 'z-anatomy' && (
+              <span class="neural-credit">
+                Figure:{' '}
+                <a href="https://www.z-anatomy.com" target="_blank" rel="noopener noreferrer">
+                  Z-Anatomy
+                </a>
+                ,{' '}
+                <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">
+                  CC BY-SA 4.0
+                </a>
+                ,{' '}
+                <a href="/models/LICENSE.txt" target="_blank" rel="noopener">
+                  adapted
+                </a>
+                : parts removed, decimated, regrouped.
+              </span>
+            )}
           </p>
         )}
       </div>

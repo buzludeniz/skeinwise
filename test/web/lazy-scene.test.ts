@@ -18,7 +18,13 @@ const sources = files('web/src').map((file) => ({ file, text: readFileSync(join(
 describe('the lazy scene', () => {
   it('imports three.js only in the scenes', () => {
     const users = sources.filter((s) => /from 'three'|import\('three'\)/.test(s.text)).map((s) => s.file);
-    expect(users).toEqual(['web/src/brain/scene.ts', 'web/src/galaxy/scene.ts', 'web/src/neural/scene.ts', 'web/src/neural/shape.ts']);
+    expect(users).toEqual([
+      'web/src/brain/scene.ts',
+      'web/src/galaxy/scene.ts',
+      'web/src/neural/anatomy.ts',
+      'web/src/neural/scene.ts',
+      'web/src/neural/shape.ts',
+    ]);
   });
 
   it('uses only the two three.js addons, and only in the 3D scenes', () => {

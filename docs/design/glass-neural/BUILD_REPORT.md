@@ -1,7 +1,9 @@
 # Neural view in Graphite: build report
 
 > This describes 1.3.0 as built. Since 1.3.1 the view takes the app's theme instead of Graphite, uses the Graph's
-> switch, search and panels in place of its own toolbar, and moves on its own; see the CHANGELOG.
+> switch, search and panels in place of its own toolbar, and moves on its own; see the CHANGELOG. After 1.4.0 the
+> figure is the Z-Anatomy nervous system, adapted, with the built one kept as the fallback: see
+> [The Z-Anatomy figure](#the-z-anatomy-figure) at the end. The rest of this report is about the built figure.
 
 Branch `v1/neural-3d-graphite`, from `origin/main` at 1.2.0. Prepared as 1.3.0 (version, CHANGELOG, README and
 plan rows); not merged, not tagged, not on npm.
@@ -164,3 +166,80 @@ On a demo record, so your own is never touched. Each step is one command, from a
 7. Ctrl+C in the terminal stops it. `rm -rf /tmp/skeinwise-neural-try` removes the demo record.
 
 Your running copy on port 7319 is not affected by any of this.
+
+## The Z-Anatomy figure
+
+Branch `v1/neural-zanatomy`, stacked on the Galaxy view (`v1/galaxy-view`, PR #3, itself on PR #2). Not merged, not
+tagged, not on npm; in the CHANGELOG under Unreleased.
+
+**What changed.** The view draws the nervous system of [Z-Anatomy](https://www.z-anatomy.com) (`NervousSystem100.fbx`
+from github.com/LluisV/Z-Anatomy, branch PC-Version), under CC BY-SA 4.0. `docs/design/zanatomy/convert.mjs` turns it
+into `web/public/models/nervous-system.glb.gz` (its numbers are in `docs/design/zanatomy/report.json`):
+
+- **Parts removed.** The ear and the vestibulocochlear nerve (Z-Anatomy takes its inner ear from a model under
+  CC BY-NC-SA, NonCommercial, so nothing from or beside it is kept); the eyes and the meninges (they hide the brain);
+  everything inside the brain's surface, which glass would only muddy (cerebral white matter, hippocampus,
+  diencephalon, basal nuclei, ventricles, the cerebellum's and the stem's nuclei); the label markers.
+- **Decimated.** Only the brain's outer surfaces are kept: cortex 82,579 triangles, cerebellum 40,953, stem 21,113;
+  the nerves 1,195,152 down to 119,295, plus the cord and tracts as tubes. 270,972 triangles in all, from about
+  2.2 million.
+- **Not reshaped.** Every kept part stays at the size and place Z-Anatomy gives it: nothing is scaled, warped or
+  moved, so the brain is as small beside the body as a real one. The spinal cord is redrawn as a tube along the
+  model's own cord at its own thickness, and a thin tract is added from each lobe down the stem.
+- **Regrouped.** The cortex's gyri and sulci go to the frontal, parietal, temporal and occipital lobes (the limbic
+  lobe, the insula and the sulci between lobes to the nearest), and each nerve to one of the view's 30 or to none.
+  Each vertex carries its distance along the nerve for the pulses, and its part's border distance for the glass lines.
+- **Stored** as glTF 2.0 with KHR_mesh_quantization and EXT_meshopt_compression, gzipped: 1,125,844 bytes as GLB,
+  745,259 gzipped (a plain GLB would be 3,748,944 bytes, 2,022,580 gzipped, over the package's 1 MB a file). The page
+  gunzips it with `DecompressionStream` and decodes it with meshoptimizer's plain-JavaScript reference decoder,
+  copied into `web/src/neural/vendor/`, because the page's CSP (`script-src 'self'`) allows no WebAssembly.
+
+`web/src/neural/glb.ts` reads that one file and refuses anything else; `anatomy.ts` turns it into the same `Figure`
+the built one is, and the scene draws either. The glass shader has a branch for the model's lines (`MODEL`), and the
+halos are the tubes themselves drawn inflated, so the model costs no extra geometry for them.
+
+**The camera at true scale.** The opening view and **Fit** show the whole body upright, facing front and turned only
+12 degrees, so the brain is small; the area labels stand out to the side of it on leader lines. For the model the
+wheel zooms toward the pointer (OrbitControls' `zoomToCursor`, down to a tenth of the fit distance), so the head can
+fill the view; Fit, the View buttons and a double-click fly the target back to the body's centre. The cortex's waves
+are laid on the brain's surface scaled up four times (`aRef` only, never the drawn position), so they keep the size
+they had on the built figure's brain.
+
+**Measured** on this Mac (Apple M1 Max) in headless Chromium on the GPU (`ANGLE Metal Renderer: Apple M1 Max`), on the
+e2e demo record, served on port 7410, at 1440 x 900 and a pixel ratio of 2:
+
+| | Z-Anatomy figure | Built figure |
+| --- | --- | --- |
+| Frames a second while turning (frames drawn over wall time) | 60.4 | 60.3 |
+| Draw calls | 6 | 6 |
+| Triangles drawn (halos included) | 541,944 | 280,524 |
+| Building the figure (`genMs`) | 139 ms (gunzip, decode, build) | 256 ms |
+| Page open to figure ready | 296 ms | 340 ms |
+| Geometry on the GPU | 11.3 MB | 6.7 MB |
+| Quality step after the first seconds | 0 (full) | 0 (full) |
+
+Under SwiftShader it starts at the lowest step, as before: a still figure at a pixel ratio of 0.75, 5 draw calls (no
+halos), ready in 2.2 s. With Reduce motion it holds still at full quality.
+
+**Bundle and package**, against the Galaxy branch: the Neural scene chunk grows from 38.98 / 15.36 kB to 52.53 /
+20.55 kB (minified / gzip; the reader and the decoder), the app chunk by 0.6 / 0.3 kB (the credit) and the styles by
+0.1 kB. The model is a separate file, fetched only by the Neural view. `npm pack --dry-run`: 697,332 bytes packed
+(2,388,373 unpacked, 144 files) before, 1,452,024 (3,158,056, 146 files) after; the two new files are the model and
+its licence.
+
+**Pictures.** `pnpm media neural light views` made the README's Neural still, the Linen still and the two clips again,
+from the demo record.
+
+**Left for Deniz.** At true scale the brain is small in the opening view and its glass lines are fine; zooming in
+shows it. Z-Anatomy's cortex parcels appear to come from earlier open work it
+builds on (the Destrieux atlas as Brainder published it, CC BY-SA 3.0, by Anderson Winkler), which Z-Anatomy's own
+credits do not name; CC BY-SA 3.0 work may be adapted under 4.0, but it is worth a look. Measured on one Mac only.
+
+**How to try it**, on a demo record:
+
+1. `cd ~/repos/skeinwise-wt/zanatomy`, then `pnpm install` and `pnpm build`.
+2. `SKEINWISE_E2E_RUN=/tmp/skeinwise-zanatomy-try node e2e/serve.ts 7410`. It makes a fresh demo record in that
+   folder and serves it on port 7410, and prints the address to open.
+3. Open that address. The Brain opens on the Neural view with the Z-Anatomy figure. To compare the built one, put
+   `?figure=built` just before the `#` in the address and reload.
+4. Ctrl+C stops it; `rm -rf /tmp/skeinwise-zanatomy-try` removes the demo record. Ports 7319 and 7400 are not touched.
