@@ -18,11 +18,16 @@ describe('bench/grouping.ts', () => {
   });
 
   it('times grouping and fingerprints the groups, the same each run', () => {
+    const before = process.threadCpuUsage();
     const a = timeGrouping(1500);
     const b = timeGrouping(1500);
+    const used = process.threadCpuUsage(before);
     expect(a.fingerprint).toBe(b.fingerprint);
     expect(a).toMatchObject({ entries: 1500, loose: 0 });
     expect(a.groups).toBeGreaterThan(1);
     expect(a.units).toBeGreaterThan(a.groups);
-  });
+    // Two groupings use about a second of processor time, however long they wait for it on a busy computer, so that is
+    // what shows grouping has grown slow. Windows gets six times as much, as its time limit in vitest.config.ts does.
+    expect((used.user + used.system) / 1e6).toBeLessThan(process.platform === 'win32' ? 30 : 5);
+  }, 60_000);
 });
