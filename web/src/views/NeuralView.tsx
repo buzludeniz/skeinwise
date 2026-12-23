@@ -158,6 +158,11 @@ export function NeuralView() {
   const sparked = spark !== null && brain ? brain.points.find((p) => p[0] === spark) : undefined;
   const explained = model && !empty && !compact;
   const credited = figureKind === 'z-anatomy';
+  const loading = !scene && !failed && (
+    <p class="neural-loading" role="status">
+      Loading the figure…
+    </p>
+  );
 
   return (
     <section class={`view neural-view${compact ? ' compact' : ''}`} aria-label="Brain, Neural view" ref={root} style={looks}>
@@ -174,11 +179,7 @@ export function NeuralView() {
           <p class="neural-tip-title" />
           <p class="neural-tip-meta" />
         </div>
-        {!scene && !failed && (
-          <p class="neural-loading" role="status">
-            Loading the figure…
-          </p>
-        )}
+        {!empty && loading}
       </div>
 
       <h1 class="sr-only">Neural</h1>
@@ -240,6 +241,7 @@ export function NeuralView() {
               {ADD_STEP.action}
             </Button>
           </Empty>
+          {loading}
         </div>
       )}
 

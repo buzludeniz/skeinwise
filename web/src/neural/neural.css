@@ -58,6 +58,12 @@
   animation: fade-in 0.2s ease-out 0.3s backwards;
 }
 
+/* On an empty record a card has the middle, and the line stands under it. */
+.neural-fallback .neural-loading {
+  inset: 100% 0 auto;
+  margin-top: 14px;
+}
+
 /* The panels: the same as the Graph's legend and tools (styles.css), over the figure. */
 :is(.neural-view, .galaxy-view) .glass {
   background: color-mix(in srgb, var(--panel) 86%, transparent);

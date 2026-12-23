@@ -32,8 +32,10 @@ The Neural view gets the fixes the Galaxy view had in 1.4.0, and a few of its ow
 - **The Neural view's hover tip** is written only when the point or nerve under the pointer changes, not on every frame.
 - **The Neural view keeps looking at the same spot when the window changes size.** After a zoom toward the pointer, a
   resize tilted the camera and moved it elsewhere on the body.
-- **The search in the Neural and Galaxy views keeps what is typed.** When an earlier search answered late, it took the
-  field and the lit entries back to its own words; now only the newest search counts.
+- **The search in the Neural and Galaxy views keeps what is typed.** A letter was lost when it was typed just as the
+  matches of the letters before it came up, and an earlier search that answered late took the field and the lit entries
+  back to its own words. Now every letter stays, only the newest search counts, and clearing the lit entries also drops
+  a search that is still on its way.
 - **The Neural view's figure keeps its credit** on a phone and on an empty record, where it was missing.
 - **The Neural view gets its real figure back after one failed load.** When the anatomy model could not be fetched, the
   built figure stood in until the page was reloaded; now the view asks for the model again each time it opens.

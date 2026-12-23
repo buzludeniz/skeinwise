@@ -2,9 +2,9 @@
 // is lit, with the search's matches marked. Each view says how to name an entry's area and what to say about the lit
 // entries in its own picture; the look is neural.css's, for both views.
 
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Search, X } from 'lucide-preact';
-import { clearLight, light, message, openEntry, toast } from '../actions.ts';
+import { clearLight, light, message, openEntry, startSearch, toast } from '../actions.ts';
 import { api, qs } from '../api.ts';
 import { KIND_NAMES } from '../brain/parts.ts';
 import { fmtDate, fmtNum, plural } from '../format.ts';
@@ -30,10 +30,10 @@ export function LightSearch() {
   const lit = useApp((s) => s.lit);
   const [text, setText] = useState(() => (lit ? (quoted(lit.label) ?? '') : ''));
   const timer = useRef(0);
-  // Which search is the newest: an earlier one may answer after it, and that answer is dropped.
-  const newest = useRef(0);
   // The field follows what is lit: empty when nothing is, and the words of a search lit from elsewhere (a seed, an agent).
-  useEffect(() => {
+  // A layout effect, so it follows in the moment a search lights its matches: an effect waits for the next frame, and a
+  // letter typed before then was lost.
+  useLayoutEffect(() => {
     if (!lit) setText('');
     else {
       const q = quoted(lit.label);
@@ -42,7 +42,8 @@ export function LightSearch() {
   }, [lit]);
   const run = (q: string) => {
     window.clearTimeout(timer.current);
-    const turn = ++newest.current;
+    // An earlier search may answer after this one, and that answer is dropped.
+    const counts = startSearch();
     if (!q.trim()) {
       clearLight();
       return;
@@ -50,13 +51,13 @@ export function LightSearch() {
     timer.current = window.setTimeout(async () => {
       try {
         const res = await api.get<{ hits: Hit[] }>(`search${qs({ q, limit: 500 })}`);
-        if (turn !== newest.current) return;
+        if (!counts()) return;
         light(
           res.hits.map((h) => h.id),
           `“${q.trim()}”`,
         );
       } catch (error) {
-        if (turn === newest.current) toast(`Search failed: ${message(error)}`, { tone: 'error' });
+        if (counts()) toast(`Search failed: ${message(error)}`, { tone: 'error' });
       }
     }, 180);
   };

@@ -178,7 +178,22 @@ export function light(ids: Iterable<number>, label: string): void {
   setState({ lit: { ids: new Set(ids), label } });
 }
 
+/** Counts the searches typed in the Neural and Galaxy views (LitPanel.tsx): only the newest one's answer counts. */
+let searches = 0;
+
+/**
+ * Takes a search's turn as it is typed. The function returned says, once the search has answered, whether that answer
+ * still counts: not after a newer search was typed, or the light was cleared.
+ */
+export function startSearch(): () => boolean {
+  const turn = ++searches;
+  return () => turn === searches;
+}
+
 export function clearLight(): void {
+  // A search still on its way is dropped too, or its answer would light the view again. With nothing lit there is
+  // nothing to clear, and a search goes on, as its words are still in the field.
+  if (getState().lit) searches++;
   setState({ lit: null });
 }
 

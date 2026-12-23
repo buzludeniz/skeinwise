@@ -2,10 +2,11 @@
 // lights its nerves and fills the inspector with the matches, an entry opens in the Reader, "Reduce transparency" makes
 // its panels solid, the switch goes to the Graph and back with the controls in the same places, a new entry shows as a
 // spark, Pause beside Fit holds the motion (and Reduce motion starts it paused), the camera stays where a drag or a zoom
-// put it until Fit, and looks at the same spot when the window changes size, plus and minus zoom, a late answer to an
-// earlier search changes nothing, the figure's credit shows on a phone, a line says the figure is loading, a model that
-// failed to load is asked for again, a lost graphics context stops the drawing behind its card, and a browser without
-// WebGL2 gets a card that offers the Graph.
+// put it until Fit, and looks at the same spot when the window changes size, plus and minus zoom, the search keeps every
+// letter typed, a late answer changes nothing once a newer search is typed (here or in the Galaxy view) or the light is
+// cleared, the figure's credit shows on a phone, a line says the figure is loading, a model that failed to load is asked
+// for again, a lost graphics context stops the drawing behind its card, and a browser without WebGL2 gets a card that
+// offers the Graph.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -62,6 +63,31 @@ const pressOften = (page: Page, key: string, times: number) =>
     },
     [key, times] as const,
   );
+
+/** The search field, in whichever of the 3D views is open, and the list of what it lit. */
+const lightUp = (page: Page) => page.getByRole('searchbox', { name: 'Light up matching entries' });
+const inspector = (page: Page) => page.getByRole('complementary', { name: 'What is lit' });
+
+/** Holds each search back until the test lets it answer. `asked` waits until the page has sent it. */
+async function holdSearches(page: Page) {
+  const waiting = new Map<string, () => void>();
+  await page.route('**/api/search?*', async (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q')!;
+    await new Promise<void>((resolve) => waiting.set(q, resolve));
+    await route.continue();
+  });
+  const asked = (q: string) => expect.poll(() => waiting.has(q)).toBe(true);
+  const answer = async (q: string) => {
+    await asked(q);
+    const done = page.waitForResponse((r) => new URL(r.url()).searchParams.get('q') === q);
+    waiting.get(q)!();
+    waiting.delete(q);
+    await (await done).finished();
+    // The page has had time to act on it.
+    await page.waitForTimeout(300);
+  };
+  return { asked, answer };
+}
 
 function watchErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -289,6 +315,9 @@ test('leaves the camera where a person put it until Fit', async ({ page }) => {
 });
 
 test('looks at the same spot from the same side when the window changes size after a zoom', async ({ page }) => {
+  // The figure stands still, so the resize alone can move the camera: with a graphics card it would turn, and coast on
+  // for a moment after the zoom.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await openNeural(page);
   const whole = await look(page);
   // The wheel zooms toward the pointer: here up to the head, far from the figure's middle.
@@ -351,31 +380,16 @@ test('zooms with plus on what the wheel brought into the middle of the view', as
 });
 
 test('keeps what is typed in the search when an earlier search answers late', async ({ page }) => {
-  // Each search is held until the test lets it answer.
-  const waiting = new Map<string, () => void>();
-  await page.route('**/api/search?*', async (route) => {
-    const q = new URL(route.request().url()).searchParams.get('q')!;
-    await new Promise<void>((resolve) => waiting.set(q, resolve));
-    await route.continue();
-  });
-  const answer = async (q: string) => {
-    await expect.poll(() => waiting.has(q)).toBe(true);
-    const done = page.waitForResponse((r) => new URL(r.url()).searchParams.get('q') === q);
-    waiting.get(q)!();
-    waiting.delete(q);
-    await (await done).finished();
-    // The page has had time to act on it.
-    await page.waitForTimeout(300);
-  };
+  const { asked, answer } = await holdSearches(page);
   await openNeural(page);
-  const search = page.getByRole('searchbox', { name: 'Light up matching entries' });
-  const insp = page.getByRole('complementary', { name: 'What is lit' });
+  const search = lightUp(page);
+  const insp = inspector(page);
 
   // "pla" is searched, "plan" is typed on, and only then does "pla" answer.
   await search.pressSequentially('pla');
-  await expect.poll(() => waiting.has('pla')).toBe(true);
+  await asked('pla');
   await search.press('n');
-  await expect.poll(() => waiting.has('plan')).toBe(true);
+  await asked('plan');
   await answer('pla');
   await expect(search).toHaveValue('plan');
   await expect(insp).toBeHidden();
@@ -384,11 +398,98 @@ test('keeps what is typed in the search when an earlier search answers late', as
 
   // And Esc puts the figure back for good, whatever answers after it.
   await search.press('t');
-  await expect.poll(() => waiting.has('plant')).toBe(true);
+  await asked('plant');
   await search.press('Escape');
   await answer('plant');
   await expect(search).toHaveValue('');
   await expect(insp).toBeHidden();
+});
+
+test('keeps a letter typed just as the matches of the letters before it come in', async ({ page }) => {
+  const { asked, answer } = await holdSearches(page);
+  await openNeural(page);
+  const search = lightUp(page);
+  await search.pressSequentially('pla');
+  await asked('pla');
+  // The next letter is typed inside the page, in the moment the list opens: no key press from out here could be timed so.
+  await search.evaluate((input: HTMLInputElement) => {
+    new MutationObserver((_, observer) => {
+      if (!document.querySelector('.neural-insp')) return;
+      observer.disconnect();
+      input.value += 'n';
+      input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    }).observe(document.querySelector('.neural-view')!, { childList: true, subtree: true });
+  });
+  await answer('pla');
+  await asked('plan');
+  await expect(search).toHaveValue('plan');
+  await search.press('t');
+  await expect(search).toHaveValue('plant');
+  await answer('plant');
+  await expect(inspector(page).getByRole('heading', { name: /match “plant”/ })).toBeVisible();
+});
+
+test('lights nothing for a search that answers after its light was cleared', async ({ page }) => {
+  const { asked, answer } = await holdSearches(page);
+  await openNeural(page);
+  const search = lightUp(page);
+  const insp = inspector(page);
+  const ways: [words: string, next: string, clear: () => Promise<void>][] = [
+    ['gar', 'd', () => insp.getByRole('button', { name: 'Clear the lit entries' }).click()],
+    // Esc over the figure, not in the field.
+    ['pla', 'n', () => search.blur().then(() => page.keyboard.press('Escape'))],
+  ];
+  for (const [words, next, clear] of ways) {
+    await search.pressSequentially(words);
+    await answer(words);
+    await expect(insp).toBeVisible();
+    await search.press(next);
+    await asked(words + next);
+    await clear();
+    await expect(insp).toBeHidden();
+    await answer(words + next);
+    await expect(insp).toBeHidden();
+    await expect(search).toHaveValue('');
+  }
+
+  // With nothing lit yet, that Esc has nothing to clear: the words stay in the field, and their matches still come.
+  await search.pressSequentially('bread');
+  await asked('bread');
+  await search.blur();
+  await page.keyboard.press('Escape');
+  await answer('bread');
+  await expect(search).toHaveValue('bread');
+  await expect(insp.getByRole('heading', { name: /match “bread”/ })).toBeVisible();
+});
+
+test('takes a search along to the Galaxy view and back, unless a newer one is typed there', async ({ page }) => {
+  const { asked, answer } = await holdSearches(page);
+  await openNeural(page);
+  const switcher = page.getByRole('radiogroup', { name: 'View' });
+  const search = lightUp(page);
+  const insp = inspector(page);
+
+  // "pla" is searched here, and "plan" in the Galaxy view before "pla" answers.
+  await search.pressSequentially('pla');
+  await asked('pla');
+  await switcher.getByRole('radio', { name: 'Galaxy' }).click();
+  await expect(page.locator('.galaxy-view')).toBeVisible();
+  await search.pressSequentially('plan');
+  await asked('plan');
+  await answer('pla');
+  await expect(search).toHaveValue('plan');
+  await expect(insp).toBeHidden();
+  await answer('plan');
+  await expect(insp.getByRole('heading', { name: /match “plan”/ })).toBeVisible();
+
+  // With nothing typed after the switch, the search is the newest still, and lights its matches where the person is.
+  await search.press('t');
+  await asked('plant');
+  await switcher.getByRole('radio', { name: 'Neural' }).click();
+  await expect(page.locator('.neural-view')).toBeVisible();
+  await answer('plant');
+  await expect(insp.getByRole('heading', { name: /match “plant”/ })).toBeVisible();
+  await expect(search).toHaveValue('plant');
 });
 
 test('credits the figure at phone width too, clear of the sheet of matches', async ({ page }) => {
