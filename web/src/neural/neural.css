@@ -46,6 +46,24 @@
   cursor: grabbing;
 }
 
+/* While the figure loads, a line stands in its place. It fades in after a moment, so a figure that is ready at once (the
+   view opened again) comes without it. */
+.neural-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--ink-soft);
+  animation: fade-in 0.2s ease-out 0.3s backwards;
+}
+
+/* On an empty record a card has the middle, and the line stands under it. */
+.neural-fallback .neural-loading {
+  inset: 100% 0 auto;
+  margin-top: 14px;
+}
+
 /* The panels: the same as the Graph's legend and tools (styles.css), over the figure. */
 :is(.neural-view, .galaxy-view) .glass {
   background: color-mix(in srgb, var(--panel) 86%, transparent);
@@ -343,7 +361,8 @@
   }
 }
 
-/* A narrow window: the controls stack as in the Graph, the inspector becomes a sheet along the bottom, the legend goes. */
+/* A narrow window: the controls stack as in the Graph, the inspector becomes a sheet along the bottom, and the legend goes,
+   down to the Neural figure's credit. */
 :is(.neural-view, .galaxy-view).compact .neural-insp.glass {
   top: auto;
   left: 8px;
@@ -359,6 +378,20 @@
   bottom: 8px;
   max-width: none;
   align-items: center;
+}
+
+/* The credit is one short line at the very bottom, clear of the figure's feet, and the inspector's sheet stands on it. */
+.neural-view.compact .neural-legend.glass {
+  margin-bottom: -4px;
+  padding: 1px 8px;
+}
+
+.neural-view.compact .neural-credit {
+  margin: 0;
+}
+
+.neural-view.compact:has(.neural-credit) .neural-insp.glass {
+  bottom: 32px;
 }
 
 /* On a phone the inspector's sheet takes the bottom, so the note waits until it closes. */

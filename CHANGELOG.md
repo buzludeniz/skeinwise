@@ -5,7 +5,7 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's note
 
 ## [Unreleased]
 
-The Neural view gets the fixes the Galaxy view had in 1.4.0.
+The Neural view gets the fixes the Galaxy view had in 1.4.0, and a few of its own.
 
 ### Added
 
@@ -13,6 +13,9 @@ The Neural view gets the fixes the Galaxy view had in 1.4.0.
   that holds the motion where it is, the turning included, and pressed again plays it on from there. With Reduce motion
   on, the figure starts paused and standing still, and Pause plays it if asked. A browser drawing without a graphics
   card stays still, and there Pause can't play it.
+- **Plus and minus zoom the Neural view,** as they do the Graph: in to the brain and back out to the whole figure, or on
+  what the wheel has brought to the middle.
+- **A line says the Neural view's figure is loading** until it is drawn, where the view stood empty.
 
 ### Changed
 
@@ -27,6 +30,15 @@ The Neural view gets the fixes the Galaxy view had in 1.4.0.
 - **A lost graphics context stops the Neural view's drawing.** Behind the card that offers the Graph, nothing is drawn
   or moved any more, and the labels and the hover tip go with the figure.
 - **The Neural view's hover tip** is written only when the point or nerve under the pointer changes, not on every frame.
+- **The Neural view keeps looking at the same spot when the window changes size.** After a zoom toward the pointer, a
+  resize tilted the camera and moved it elsewhere on the body.
+- **The search in the Neural and Galaxy views keeps what is typed.** A letter was lost when it was typed just as the
+  matches of the letters before it came up, and an earlier search that answered late took the field and the lit entries
+  back to its own words. Now every letter stays, only the newest search counts, and clearing the lit entries also drops
+  a search that is still on its way.
+- **The Neural view's figure keeps its credit** on a phone and on an empty record, where it was missing.
+- **The Neural view gets its real figure back after one failed load.** When the anatomy model could not be fetched, the
+  built figure stood in until the page was reloaded; now the view asks for the model again each time it opens.
 
 ## [1.4.0] - 2026-11-29
 

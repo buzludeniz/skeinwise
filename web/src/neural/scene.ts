@@ -254,8 +254,8 @@ const fxFragment = /* glsl */ `
 
 // ---------------------------------------------------------------------------------------------------------------
 // The figure is the same for every record, so it is loaded (or built) once a page and kept: reopening the view is
-// instant. The Z-Anatomy model comes first; if it cannot be fetched or read, the built figure stands in, and
-// ?figure=built asks for that one.
+// instant. The Z-Anatomy model comes first; if it cannot be fetched or read, the built figure stands in until the view
+// next opens, which asks for the model again. ?figure=built asks for the built one.
 
 let built: Figure | null = null;
 const getFigure = (): Figure => (built ??= buildFigure());
@@ -269,6 +269,7 @@ export function loadFigure(): Promise<Figure> {
       return await loadAnatomy();
     } catch (err) {
       console.warn('Neural view: the anatomy model did not load, so the built figure stands in.', err);
+      loading = null;
       return getFigure();
     }
   })());
@@ -350,6 +351,9 @@ export interface NeuralStats {
   framing: boolean;
   /** The camera's distance from the figure's middle. */
   distance: number;
+  /** Where the camera is, and the point it looks at and turns about. */
+  camera: [number, number, number];
+  target: [number, number, number];
 }
 
 export interface NeuralScene {
@@ -363,6 +367,8 @@ export interface NeuralScene {
   /** Turns the figure to face front and frames it, as a double-click does, and gives the camera back to the scene: it
    * starts turning again a few seconds later. */
   faceFront(): void;
+  /** Comes a step nearer, or goes a step back: the keyboard's zoom, which has no pointer to zoom towards. */
+  zoom(nearer: boolean): void;
   /** Pauses the motion where it is, or plays it on from there. */
   setPaused(paused: boolean): void;
   /** Reads the figure's colours from the stage again, after the app's theme changed. */
@@ -705,7 +711,8 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     controls.minDistance = fitDist * (trueScale ? 0.1 : 0.45);
     controls.maxDistance = fitDist * 1.6;
     if (first) placeCamera(views.front, fitDist);
-    else camera.position.sub(TARGET).multiplyScalar(fitDist / oldFit).add(TARGET);
+    // About the spot the camera looks at, which a zoom moves off the figure's middle.
+    else camera.position.sub(controls.target).multiplyScalar(fitDist / oldFit).add(controls.target);
     first = false;
     labelLayer.setAttribute('viewBox', `0 0 ${W} ${H}`);
     invalidate();
@@ -1087,6 +1094,26 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
   };
   const onChange = () => invalidate();
 
+  // ---- The keyboard's zoom. At true scale the brain is small and at the top of the body, so zooming on the figure's
+  // middle would only ever reach its waist. The way in leads from there to the brain (the origin, in both figures): the
+  // orbit centre nears it faster than the camera closes in, which keeps the brain in view all the way. The way out leads
+  // back to the whole figure. Where the wheel has brought something off that way to the middle, the zoom is on that.
+  function zoom(nearer: boolean) {
+    onStart();
+    const { target } = controls;
+    /** From the brain (0) to the figure's middle (1). */
+    const way = (k: number) => TARGET.clone().multiplyScalar(k);
+    const onWay = target.distanceTo(way(target.dot(TARGET) / TARGET.lengthSq())) < 1e-3;
+    if (nearer) controls.dollyIn(0.85);
+    else controls.dollyOut(0.85);
+    if (onWay) {
+      const to = way(Math.min(1, camera.position.distanceTo(target) / fitDist) ** 2);
+      camera.position.add(to).sub(target);
+      target.copy(to);
+    }
+    invalidate();
+  }
+
   // ---- Pause and play. Pause holds the figure where it is, the pulses and the turn with it; Reduce motion turning on
   // shows the still look. Play runs on from where it held, turning again only if the person hasn't moved the camera
   // since the last Fit.
@@ -1352,6 +1379,7 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
       invalidate();
     },
     faceFront: onDbl,
+    zoom,
     setPaused(p) {
       if (p !== paused) setStill(p, false);
     },
@@ -1394,6 +1422,8 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
         turning: controls.autoRotate,
         framing: !userMoved,
         distance: camera.position.distanceTo(TARGET),
+        camera: camera.position.toArray(),
+        target: controls.target.toArray(),
       };
     },
     dispose() {

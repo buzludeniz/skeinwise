@@ -117,8 +117,9 @@ is, the turning included, and pressed again plays it on, as in the Galaxy view.
 It is drawn in 3D. The figure is the nervous system of [Z-Anatomy](https://www.z-anatomy.com), adapted (parts
 removed, decimated, the cortex's gyri grouped into lobes, its nerves matched to the view's 30) and loaded as one file
 of about 0.75 MB, `models/nervous-system.glb.gz`, when the view first opens; the record itself is the only other thing
-loaded. If that file cannot be had, the view draws the figure it builds in the page instead, and `?figure=built` in
-the address asks for that one.
+loaded. A line says the figure is loading until it is drawn. If that file cannot be had, the view draws the figure it
+builds in the page instead, and asks for the file again the next time it opens; `?figure=built` in the address asks for
+the built one.
 
 - **Lobes are areas:** the four biggest folders take the frontal, parietal, temporal and occipital lobes and the fifth
   the cerebellum; past five, the fifth lobe holds the rest as Other. Each is labelled.
@@ -128,15 +129,19 @@ the address asks for that one.
 - **Points along a nerve are entries,** newest first.
 - **Search** ("Light up...") lights the matching entries, their nerves, the lobes of their areas and the cord between
   them. The **inspector** on the right says how many match and where, and lists them with the matched words marked; a
-  row opens the entry. Esc or the inspector's close button puts the figure back.
+  row opens the entry. Esc or the inspector's close button puts the figure back. Only the newest search counts, here and
+  in the Galaxy view: an earlier one that answers after it changes nothing, and neither does one that was still on its
+  way when the figure was put back.
 - **A new entry** lands as a spark at its nerve (at the top of the cord until the organiser files it), with a note to
   open it.
 - **Moving.** Drag to turn, scroll to zoom, double-click to face front, click a point to open it; hover names it. The
   Z-Anatomy figure is drawn at true scale, so its brain is small at first: the wheel zooms toward the pointer, and
-  **Fit** or a double-click brings the whole body back. Pulses run out from the brain along every nerve and fainter
-  ones run back in, entries flash as a pulse passes, waves of light cross the cortex and the lobes breathe; all of it
-  is quieter while something is lit. The figure turns slowly until a drag or a zoom; from then the camera stays where
-  it was put, and only Fit (or a double-click) hands it back, the figure turning again a few seconds later.
+  **Fit** or a double-click brings the whole body back. Plus and minus zoom from the keyboard, in to the brain and back
+  out to the whole figure, or on what the wheel has brought to the middle. Pulses run out from the brain along every
+  nerve and fainter ones run back in, entries flash as a pulse passes, waves of light cross the cortex and the lobes
+  breathe; all of it is quieter while something is lit. The figure turns slowly until a drag or a zoom; from then the
+  camera stays where it was put, looking at the same spot when the window changes size, and only Fit (or a
+  double-click) hands it back, the figure turning again a few seconds later.
 - **Still when asked.** When the system asks for less motion the figure starts paused and standing still, and Pause
   plays it if asked. It stands still when the browser draws without a graphics card (there Pause can't play it), and
   it pauses while the tab is hidden. When frames come slowly it steps down in turn: no halos and a dimmer glow, then
@@ -148,7 +153,8 @@ the address asks for that one.
   card that offers the Graph.
 - **Credit.** While the Z-Anatomy figure is drawn, the legend ends with its credit, as its licence (CC BY-SA 4.0)
   asks: "Figure: Z-Anatomy, CC BY-SA 4.0, adapted: parts removed, decimated, regrouped.", each part a link (the
-  source, the licence, and the licence file beside the model that says what was changed).
+  source, the licence, and the licence file beside the model that says what was changed). On an empty record, and on a
+  phone (there up to "adapted"), the credit is the whole legend.
 
 ### Graph
 
