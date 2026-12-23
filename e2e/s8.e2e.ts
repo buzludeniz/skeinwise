@@ -1,7 +1,7 @@
 // The empty record's first step: on an empty brain the brain's own empty state shows the step the next-step card would
 // (nextStep.ts's ADD_STEP), in the Neural view the Brain opens on and in the Graph, its button opens Add, the card
-// itself stays away so the canvas says it once, and axe finds nothing serious or critical over either empty state in a
-// dark theme and a light one.
+// itself stays away so the canvas says it once, the figure behind it keeps its credit, and axe finds nothing serious or
+// critical over either empty state in a dark theme and a light one.
 //
 // The record is emptied in the page's own requests only: GET /api/brain is answered with an empty brain, packed as the
 // server packs one (packBrain), so nothing changes on the server, which smoke.e2e.ts may be using beside this file.
@@ -94,6 +94,17 @@ test('the empty brain shows the first step, its button opens Add, and no card sa
   await expect(card(page)).toHaveCount(0);
   await addButton(graph).click();
   await expect(page.getByRole('complementary', { name: 'Add' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the figure behind the empty brain keeps its credit', async ({ page }) => {
+  const errors = await openEmptyRecord(page);
+  await emptyState(page);
+  // The Neural view draws its figure behind the first step, and the figure's licence asks for the credit wherever it is.
+  const credit = page.locator('.neural-view .neural-credit');
+  await expect(credit).toBeVisible();
+  await expect(credit).toHaveText('Figure: Z-Anatomy, CC BY-SA 4.0, adapted: parts removed, decimated, regrouped.');
+  await expect(credit.getByRole('link')).toHaveCount(3);
   expect(errors).toEqual([]);
 });
 

@@ -63,7 +63,8 @@ export function NeuralView() {
   const [failed, setFailed] = useState<'webgl' | 'load' | 'lost' | null>(null);
   // Whether the motion is paused (Reduce motion starts it paused), and whether it can play (not on a software renderer).
   const [motion, setMotion] = useState({ paused: false, canPlay: true });
-  /** Which figure is drawn; the Z-Anatomy one carries its credit in the legend (CC BY-SA 4.0 asks for it). */
+  /** Which figure is drawn; the Z-Anatomy one carries its credit in the legend, wherever it is drawn (CC BY-SA 4.0 asks
+   * for it). */
   const [figureKind, setFigureKind] = useState<'z-anatomy' | 'built' | null>(null);
 
   // What the tip and the scene's labels need, read fresh each time through a ref.
@@ -132,8 +133,8 @@ export function NeuralView() {
     return () => ro.disconnect();
   }, [scene, lit, compact]);
 
-  // As in the Graph: Esc puts the lit points back, and F frames the figure (facing front, here). P pauses the motion or
-  // plays it, as in the Galaxy view.
+  // As in the Graph: Esc puts the lit points back, plus and minus zoom, and F frames the figure (facing front, here). P
+  // pauses the motion or plays it, as in the Galaxy view.
   const keyScene = useRef(scene);
   keyScene.current = scene;
   const keyMotion = useRef(motion);
@@ -145,6 +146,7 @@ export function NeuralView() {
       const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
       if (e.key === 'Escape') clearLight();
       else if ((e.key === 'f' || e.key === 'F') && plain) keyScene.current?.faceFront();
+      else if ((e.key === '+' || e.key === '=' || e.key === '-') && plain) keyScene.current?.zoom(e.key !== '-');
       else if ((e.key === 'p' || e.key === 'P') && plain && keyMotion.current.canPlay) keyScene.current?.setPaused(!keyMotion.current.paused);
     };
     window.addEventListener('keydown', onKey);
@@ -154,6 +156,8 @@ export function NeuralView() {
   const empty = brain && brain.points.length === 0;
   const shownAreas = model?.areas.length ?? 0;
   const sparked = spark !== null && brain ? brain.points.find((p) => p[0] === spark) : undefined;
+  const explained = model && !empty && !compact;
+  const credited = figureKind === 'z-anatomy';
 
   return (
     <section class={`view neural-view${compact ? ' compact' : ''}`} aria-label="Brain, Neural view" ref={root} style={looks}>
@@ -170,6 +174,11 @@ export function NeuralView() {
           <p class="neural-tip-title" />
           <p class="neural-tip-meta" />
         </div>
+        {!scene && !failed && (
+          <p class="neural-loading" role="status">
+            Loading the figure…
+          </p>
+        )}
       </div>
 
       <h1 class="sr-only">Neural</h1>
@@ -245,13 +254,18 @@ export function NeuralView() {
       )}
       <div class="neural-foot">
         {sparked && brain && model && !clip && <SparkNote point={sparked} brain={brain} model={model} />}
-        {model && !empty && !compact && (
+        {/* On a phone, and on an empty record, the legend is the figure's credit alone. */}
+        {(explained || credited) && (
           <p class="neural-legend glass" data-neural-panel>
-            {brain && `${plural(brain.total ?? brain.points.length, 'entry', 'entries')} in ${plural(shownAreas, 'area')}. `}
-            {model.kind === 'hub' ? 'Lobes are areas, nerves are hubs' : model.kind === 'project' ? 'Lobes are areas, nerves are projects' : 'Lobes are areas, nerves are sources'}
-            , points are entries. Drag to turn, scroll to zoom, double-click to face front.
-            {model.hiddenGroups > 0 && ` ${plural(model.hiddenGroups, 'smaller group')} are in the Graph.`}
-            {figureKind === 'z-anatomy' && (
+            {explained && (
+              <>
+                {brain && `${plural(brain.total ?? brain.points.length, 'entry', 'entries')} in ${plural(shownAreas, 'area')}. `}
+                {model.kind === 'hub' ? 'Lobes are areas, nerves are hubs' : model.kind === 'project' ? 'Lobes are areas, nerves are projects' : 'Lobes are areas, nerves are sources'}
+                , points are entries. Drag to turn, scroll or press + and − to zoom, double-click to face front.
+                {model.hiddenGroups > 0 && ` ${plural(model.hiddenGroups, 'smaller group')} are in the Graph.`}
+              </>
+            )}
+            {credited && (
               <span class="neural-credit">
                 Figure:{' '}
                 <a href="https://www.z-anatomy.com" target="_blank" rel="noopener noreferrer">
@@ -265,7 +279,7 @@ export function NeuralView() {
                 <a href="/models/LICENSE.txt" target="_blank" rel="noopener">
                   adapted
                 </a>
-                : parts removed, decimated, regrouped.
+                {!compact && ': parts removed, decimated, regrouped.'}
               </span>
             )}
           </p>

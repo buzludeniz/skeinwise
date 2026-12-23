@@ -2,8 +2,10 @@
 // lights its nerves and fills the inspector with the matches, an entry opens in the Reader, "Reduce transparency" makes
 // its panels solid, the switch goes to the Graph and back with the controls in the same places, a new entry shows as a
 // spark, Pause beside Fit holds the motion (and Reduce motion starts it paused), the camera stays where a drag or a zoom
-// put it until Fit, a lost graphics context stops the drawing behind its card, and a browser without WebGL2 gets a card
-// that offers the Graph.
+// put it until Fit, and looks at the same spot when the window changes size, plus and minus zoom, a late answer to an
+// earlier search changes nothing, the figure's credit shows on a phone, a line says the figure is loading, a model that
+// failed to load is asked for again, a lost graphics context stops the drawing behind its card, and a browser without
+// WebGL2 gets a card that offers the Graph.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,12 +28,40 @@ interface Hook {
     turning: boolean;
     framing: boolean;
     distance: number;
+    camera: [number, number, number];
+    target: [number, number, number];
   };
 }
 
 const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').trim();
 
 const stats = (page: Page) => page.evaluate(() => (window as unknown as { skeinwiseNeural: Hook }).skeinwiseNeural.stats());
+
+/** The spot the camera looks at, how far off the camera is, and the side it looks from (a direction, of length 1). */
+async function look(page: Page) {
+  const { camera, target } = await stats(page);
+  const off = camera.map((v, i) => v - target[i]!);
+  const distance = Math.hypot(...off);
+  return { target, distance, from: off.map((v) => v / distance) };
+}
+
+const apart = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]!));
+
+/** Zooms in with one long turn of the wheel at the pointer, to less than `part` of the camera's distance. */
+async function wheelIn(page: Page, turn: number, part: number): Promise<void> {
+  const { distance } = await look(page);
+  await page.mouse.wheel(0, -turn);
+  await expect.poll(() => look(page).then((l) => l.distance / distance)).toBeLessThan(part);
+}
+
+/** Presses a key many times over, in one go: drawn in software, a frame for each press takes long. */
+const pressOften = (page: Page, key: string, times: number) =>
+  page.evaluate(
+    ([k, n]) => {
+      for (let i = 0; i < n; i++) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    },
+    [key, times] as const,
+  );
 
 function watchErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -256,6 +286,163 @@ test('leaves the camera where a person put it until Fit', async ({ page }) => {
   // Fit hands the camera back.
   await page.locator('.brain-tools').getByRole('button', { name: 'Fit' }).click();
   await expect.poll(() => stats(page).then((s) => s.framing)).toBe(true);
+});
+
+test('looks at the same spot from the same side when the window changes size after a zoom', async ({ page }) => {
+  await openNeural(page);
+  const whole = await look(page);
+  // The wheel zooms toward the pointer: here up to the head, far from the figure's middle.
+  const box = (await page.locator('.neural-canvas').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.15);
+  await wheelIn(page, 4800, 0.2);
+  let before = await look(page);
+  expect(before.target[1] - whole.target[1]).toBeGreaterThan(1);
+  for (const height of [600, 1200]) {
+    await page.setViewportSize({ width: 1440, height });
+    // The figure keeps its size in the window, so the camera moves nearer or farther, straight along its line of sight.
+    await expect.poll(() => look(page).then((l) => l.distance / before.distance)).not.toBeCloseTo(1, 2);
+    const after = await look(page);
+    expect(apart(after.target, before.target)).toBeLessThan(0.001);
+    expect(apart(after.from, before.from)).toBeLessThan(0.001);
+    before = after;
+  }
+});
+
+test('zooms in on the brain with plus, and back out with minus', async ({ page }) => {
+  await openNeural(page);
+  const whole = await look(page);
+  const zoom = () => look(page).then((l) => l.distance / whole.distance);
+  // One press is one step nearer, and takes the camera as the wheel does.
+  await page.keyboard.press('+');
+  await expect.poll(zoom).toBeCloseTo(0.85, 3);
+  expect((await stats(page)).framing).toBe(false);
+  // The = key is plus without Shift. It comes as near as the wheel can, and there the brain, at the scene's origin, is in
+  // the middle of the view.
+  await page.keyboard.press('=');
+  await expect.poll(zoom).toBeCloseTo(0.85 ** 2, 3);
+  await pressOften(page, '=', 20);
+  await expect.poll(zoom).toBeCloseTo(0.1, 3);
+  expect(apart((await look(page)).target, [0, 0, 0])).toBeLessThan(0.05);
+  // Minus goes back the same way, to the whole figure and as far past it as the wheel can.
+  await page.keyboard.press('-');
+  await expect.poll(zoom).toBeCloseTo(0.1 / 0.85, 3);
+  await pressOften(page, '-', 20);
+  await expect.poll(zoom).toBeCloseTo(1.6, 3);
+  expect(apart((await look(page)).target, whole.target)).toBeLessThan(0.001);
+
+  // With Ctrl they are the browser's own zoom, and in the search they are typed.
+  await page.keyboard.press('Control+=');
+  await page.getByRole('searchbox', { name: 'Light up matching entries' }).pressSequentially('c++');
+  expect(await zoom()).toBeCloseTo(1.6, 3);
+});
+
+test('zooms with plus on what the wheel brought into the middle of the view', async ({ page }) => {
+  await openNeural(page);
+  const whole = await look(page);
+  // Down at the feet.
+  const box = (await page.locator('.neural-canvas').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.9);
+  await wheelIn(page, 2400, 0.5);
+  const feet = await look(page);
+  expect(feet.target[1] - whole.target[1]).toBeLessThan(-0.5);
+  await page.keyboard.press('+');
+  await expect.poll(() => look(page).then((l) => l.distance / feet.distance)).toBeCloseTo(0.85, 3);
+  expect(apart((await look(page)).target, feet.target)).toBeLessThan(0.001);
+});
+
+test('keeps what is typed in the search when an earlier search answers late', async ({ page }) => {
+  // Each search is held until the test lets it answer.
+  const waiting = new Map<string, () => void>();
+  await page.route('**/api/search?*', async (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q')!;
+    await new Promise<void>((resolve) => waiting.set(q, resolve));
+    await route.continue();
+  });
+  const answer = async (q: string) => {
+    await expect.poll(() => waiting.has(q)).toBe(true);
+    const done = page.waitForResponse((r) => new URL(r.url()).searchParams.get('q') === q);
+    waiting.get(q)!();
+    waiting.delete(q);
+    await (await done).finished();
+    // The page has had time to act on it.
+    await page.waitForTimeout(300);
+  };
+  await openNeural(page);
+  const search = page.getByRole('searchbox', { name: 'Light up matching entries' });
+  const insp = page.getByRole('complementary', { name: 'What is lit' });
+
+  // "pla" is searched, "plan" is typed on, and only then does "pla" answer.
+  await search.pressSequentially('pla');
+  await expect.poll(() => waiting.has('pla')).toBe(true);
+  await search.press('n');
+  await expect.poll(() => waiting.has('plan')).toBe(true);
+  await answer('pla');
+  await expect(search).toHaveValue('plan');
+  await expect(insp).toBeHidden();
+  await answer('plan');
+  await expect(insp.getByRole('heading', { name: /match “plan”/ })).toBeVisible();
+
+  // And Esc puts the figure back for good, whatever answers after it.
+  await search.press('t');
+  await expect.poll(() => waiting.has('plant')).toBe(true);
+  await search.press('Escape');
+  await answer('plant');
+  await expect(search).toHaveValue('');
+  await expect(insp).toBeHidden();
+});
+
+test('credits the figure at phone width too, clear of the sheet of matches', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // With a new entry's note, which stands over the credit.
+  await openNeural(page, 'neural-lit');
+  const view = page.getByRole('region', { name: 'Brain, Neural view' });
+  await expect(view).toHaveClass(/compact/);
+  const credit = view.locator('.neural-credit');
+  const shown = async () => {
+    await expect(credit).toBeInViewport({ ratio: 1 });
+    await expect(credit.getByRole('link', { name: 'Z-Anatomy' })).toHaveAttribute('href', 'https://www.z-anatomy.com');
+    await expect(credit.getByRole('link', { name: 'CC BY-SA 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by-sa/4.0/');
+    await expect(credit.getByRole('link', { name: 'adapted' })).toHaveAttribute('href', '/models/LICENSE.txt');
+    // Nothing lies over it: a tap on each link reaches it.
+    for (const link of await credit.getByRole('link').all()) await link.click({ trial: true });
+  };
+  await shown();
+  await page.getByRole('searchbox', { name: 'Light up matching entries' }).fill('sqlite');
+  const sheet = page.getByRole('complementary', { name: 'What is lit' });
+  await expect(sheet).toBeVisible();
+  await shown();
+  const [c, s] = [(await credit.boundingBox())!, (await sheet.boundingBox())!];
+  expect(s.y + s.height).toBeLessThanOrEqual(c.y);
+});
+
+test('says the figure is loading until it is drawn', async ({ page }) => {
+  let send = () => {};
+  const held = new Promise<void>((resolve) => (send = resolve));
+  await page.route('**/models/nervous-system.glb.gz', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`/?seedview=neural#token=${token()}`);
+  const line = page.getByRole('status').filter({ hasText: 'Loading the figure…' });
+  await expect(line).toBeVisible();
+  // It fades in, so that a figure that comes at once is not announced first.
+  await expect(line).toHaveCSS('opacity', '1');
+  send();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { skeinwiseNeural?: Hook }).skeinwiseNeural?.ready ?? false)).toBe(true);
+  await expect(line).toHaveCount(0);
+});
+
+test('draws the real figure when the view opens again after its model failed to load once', async ({ page }) => {
+  await page.route('**/models/nervous-system.glb.gz', (route) => route.fulfill({ status: 503, body: '' }), { times: 1 });
+  await openNeural(page);
+  expect((await stats(page)).figure).toBe('built');
+  const switcher = page.getByRole('radiogroup', { name: 'View' });
+  await switcher.getByRole('radio', { name: 'Graph' }).click();
+  await expect(page.locator('.brain-host canvas')).toBeVisible();
+  await switcher.getByRole('radio', { name: 'Neural' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { skeinwiseNeural?: Hook }).skeinwiseNeural?.ready ?? false)).toBe(true);
+  expect((await stats(page)).figure).toBe('z-anatomy');
+  await expect(page.getByRole('link', { name: 'Z-Anatomy' })).toBeVisible();
 });
 
 test('stops drawing when the graphics card takes its context back', async ({ page }) => {

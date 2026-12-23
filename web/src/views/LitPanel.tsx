@@ -30,6 +30,8 @@ export function LightSearch() {
   const lit = useApp((s) => s.lit);
   const [text, setText] = useState(() => (lit ? (quoted(lit.label) ?? '') : ''));
   const timer = useRef(0);
+  // Which search is the newest: an earlier one may answer after it, and that answer is dropped.
+  const newest = useRef(0);
   // The field follows what is lit: empty when nothing is, and the words of a search lit from elsewhere (a seed, an agent).
   useEffect(() => {
     if (!lit) setText('');
@@ -40,6 +42,7 @@ export function LightSearch() {
   }, [lit]);
   const run = (q: string) => {
     window.clearTimeout(timer.current);
+    const turn = ++newest.current;
     if (!q.trim()) {
       clearLight();
       return;
@@ -47,12 +50,13 @@ export function LightSearch() {
     timer.current = window.setTimeout(async () => {
       try {
         const res = await api.get<{ hits: Hit[] }>(`search${qs({ q, limit: 500 })}`);
+        if (turn !== newest.current) return;
         light(
           res.hits.map((h) => h.id),
           `“${q.trim()}”`,
         );
       } catch (error) {
-        toast(`Search failed: ${message(error)}`, { tone: 'error' });
+        if (turn === newest.current) toast(`Search failed: ${message(error)}`, { tone: 'error' });
       }
     }, 180);
   };
@@ -72,7 +76,7 @@ export function LightSearch() {
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             setText('');
-            clearLight();
+            run('');
             (e.currentTarget as HTMLInputElement).blur();
           }
         }}
