@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect as baseExpect, type Page, test } from '@playwright/test';
 import { runFolder } from './run.ts';
+import { holdSearches } from './searches.ts';
 
 const expect = baseExpect.configure({ timeout: 30_000 });
 
@@ -67,27 +68,6 @@ const pressOften = (page: Page, key: string, times: number) =>
 /** The search field, in whichever of the 3D views is open, and the list of what it lit. */
 const lightUp = (page: Page) => page.getByRole('searchbox', { name: 'Light up matching entries' });
 const inspector = (page: Page) => page.getByRole('complementary', { name: 'What is lit' });
-
-/** Holds each search back until the test lets it answer. `asked` waits until the page has sent it. */
-async function holdSearches(page: Page) {
-  const waiting = new Map<string, () => void>();
-  await page.route('**/api/search?*', async (route) => {
-    const q = new URL(route.request().url()).searchParams.get('q')!;
-    await new Promise<void>((resolve) => waiting.set(q, resolve));
-    await route.continue();
-  });
-  const asked = (q: string) => expect.poll(() => waiting.has(q)).toBe(true);
-  const answer = async (q: string) => {
-    await asked(q);
-    const done = page.waitForResponse((r) => new URL(r.url()).searchParams.get('q') === q);
-    waiting.get(q)!();
-    waiting.delete(q);
-    await (await done).finished();
-    // The page has had time to act on it.
-    await page.waitForTimeout(300);
-  };
-  return { asked, answer };
-}
 
 function watchErrors(page: Page): string[] {
   const errors: string[] = [];

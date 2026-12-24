@@ -129,9 +129,9 @@ the built one.
 - **Points along a nerve are entries,** newest first.
 - **Search** ("Light up...") lights the matching entries, their nerves, the lobes of their areas and the cord between
   them. The **inspector** on the right says how many match and where, and lists them with the matched words marked; a
-  row opens the entry. Esc or the inspector's close button puts the figure back. Only the newest search counts, here and
-  in the Galaxy view: an earlier one that answers after it changes nothing, and neither does one that was still on its
-  way when the figure was put back.
+  row opens the entry. Esc or the inspector's close button puts the figure back. Only the newest search counts, here, in
+  the Graph and in the Galaxy view, typed or asked for by an agent: an earlier one that answers after it changes
+  nothing, and neither does one that was still on its way when the figure was put back.
 - **A new entry** lands as a spark at its nerve (at the top of the cord until the organiser files it), with a note to
   open it.
 - **Moving.** Drag to turn, scroll to zoom, double-click to face front, click a point to open it; hover names it. The

@@ -1,6 +1,7 @@
 // The clickable brain on the demo record: one click pins a card, the labels are buttons that Tab steps through
-// (hubs first), Esc puts things back in order, the selection holds still when the system asks for less motion, and
-// at the 20,000-point cap the brain keeps its frame budget. axe finds nothing serious in the brain's own states.
+// (hubs first), Esc puts things back in order, a search that answers late changes nothing, the selection holds still
+// when the system asks for less motion, and at the 20,000-point cap the brain keeps its frame budget. axe finds nothing
+// serious in the brain's own states.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,6 +13,7 @@ import { THEMES } from '../web/src/themes.ts';
 import { quietAgents } from './agents.ts';
 import { railTo } from './rail.ts';
 import { runFolder } from './run.ts';
+import { holdSearches } from './searches.ts';
 
 const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').trim();
 
@@ -163,6 +165,41 @@ test("an entry's card lists its linked entries, lights its neighbours, and Esc p
   // The close button closes it too.
   await card(page).getByRole('button', { name: 'Close the card' }).click();
   await expect(card(page)).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('lights nothing for a search that answers after a newer one, or after the field was emptied', async ({ page }) => {
+  const { asked, answer } = await holdSearches(page);
+  const errors = await openBrain(page);
+  const search = page.getByRole('searchbox', { name: 'Light up matching points' });
+  const chip = page.locator('.lit-chip');
+
+  // "pla" is searched, "plan" is typed on, and "plan" answers first.
+  await search.pressSequentially('pla');
+  await asked('pla');
+  await search.press('n');
+  await answer('plan');
+  await expect(chip).toContainText('Lit: “plan” ·');
+  await answer('pla');
+  await expect(chip).toContainText('Lit: “plan” ·');
+
+  // Clearing the light drops a search still on its way, and so does emptying the field with nothing lit yet.
+  await search.press('t');
+  await asked('plant');
+  await chip.getByRole('button', { name: 'Clear the lit points' }).click();
+  await answer('plant');
+  await expect(chip).toBeHidden();
+  await search.fill('garden');
+  await asked('garden');
+  await search.fill('');
+  await answer('garden');
+  await expect(chip).toBeHidden();
+  await search.fill('bread');
+  await asked('bread');
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await answer('bread');
+  await expect(chip).toBeHidden();
   expect(errors).toEqual([]);
 });
 
