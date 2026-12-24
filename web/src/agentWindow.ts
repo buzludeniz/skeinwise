@@ -10,7 +10,7 @@
 // unlocking connects it at once.
 
 import type { WindowRequest } from '../../src/mcp/window.ts';
-import { light, message, openEntry, openPanel, toast } from './actions.ts';
+import { clearLight, light, message, openEntry, openPanel, startSearch, toast } from './actions.ts';
 import { api, ApiError, qs } from './api.ts';
 import { plural } from './format.ts';
 import { type AppState, getState, setState, subscribe } from './store.ts';
@@ -52,6 +52,9 @@ function before(s: AppState): Before {
   };
 }
 
+/** Counts the agents' highlights: a search one of them asked for is dropped once a newer one lights or clears points. */
+let asks = 0;
+
 /** Applies one message and captions it. A run of messages keeps the view from before the first, for Back. */
 export async function applyWindow(m: WindowRequest): Promise<void> {
   const s = getState();
@@ -70,18 +73,23 @@ export async function applyWindow(m: WindowRequest): Promise<void> {
     }
     case 'highlight': {
       // Lights points without moving the camera or closing what is open; with neither a query nor ids, it clears them.
+      const ask = ++asks;
       if (!m.query && !m.entryIds?.length) {
-        setState({ lit: null });
+        clearLight();
         caption('Clearing the lit points', []);
         return;
       }
+      // It takes its turn among the searches typed in the brain's views, too: only the newest one's answer counts.
+      const newest = startSearch();
+      const counts = () => ask === asks && newest();
       let ids = m.entryIds ?? [];
       if (m.query) {
         try {
           const res = await api.get<{ hits: { id: number }[] }>(`search${qs({ q: m.query, limit: 500 })}`);
+          if (!counts()) return;
           ids = [...ids, ...res.hits.map((h) => h.id)];
         } catch (error) {
-          toast(`${m.agent} asked to light “${m.query}”, but the search failed: ${message(error)}`, { tone: 'error' });
+          if (counts()) toast(`${m.agent} asked to light “${m.query}”, but the search failed: ${message(error)}`, { tone: 'error' });
           return;
         }
       }
