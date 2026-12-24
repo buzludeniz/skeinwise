@@ -17,7 +17,14 @@ export default function setup(): () => void {
     if (before === undefined) delete process.env[NAME];
     else process.env[NAME] = before;
     const left = readdirSync(run).sort();
-    rmSync(run, { recursive: true, force: true });
-    if (left.length) throw new Error(`The tests left ${left.length} behind in the temp folder; a test removes what it made, also when it fails:\n${left.join('\n')}`);
+    const faults: string[] = [];
+    if (left.length) faults.push(`The tests left ${left.length} behind in the temp folder; a test removes what it made, also when it fails:\n${left.join('\n')}`);
+    try {
+      rmSync(run, { recursive: true, force: true });
+    } catch (err) {
+      // On Windows, a file that is still open. The names above say whose it is.
+      faults.push(`The run's temp folder ${run} could not be removed: ${(err as Error).message}`);
+    }
+    if (faults.length) throw new Error(faults.join('\n'));
   };
 }

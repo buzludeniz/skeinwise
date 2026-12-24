@@ -2,10 +2,8 @@
 // the answer as it is written, the model stopped when the page goes, and the entries alone when no model answers.
 // The model is a fake fetch; nothing leaves this computer.
 
-import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setConfigValue } from '../../src/config.ts';
@@ -15,6 +13,7 @@ import { readImports } from '../../src/importers/detect.ts';
 import { listRuns } from '../../src/organiser/runs.ts';
 import { type AskStreamEvent, streamAsk } from '../../src/server/ask-stream.ts';
 import type { Store } from '../../src/store/store.ts';
+import { tempFolder } from '../temp.ts';
 
 const QUESTION = 'what did I decide about sqlite';
 
@@ -27,7 +26,7 @@ let base: string;
 let model: typeof fetch;
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'skeinwise-ask-stream-'));
+  dir = tempFolder('skeinwise-ask-stream-');
   home = join(dir, 'home');
   store = openHome(home, () => DEMO_NOW);
   const exports = join(dir, 'exports');
@@ -48,7 +47,6 @@ beforeEach(async () => {
 afterEach(async () => {
   await new Promise<void>((r) => server.close(() => r()));
   store.db.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 /** The events in a stream's text. */

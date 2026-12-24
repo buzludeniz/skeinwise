@@ -1,7 +1,6 @@
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { allowAgent } from '../../src/mcp/access.ts';
@@ -13,6 +12,7 @@ import { RecordView } from '../../src/organiser/record.ts';
 import { liveHubs } from '../../src/organiser/views.ts';
 import type { Store } from '../../src/store/store.ts';
 import { call, context, demoRecord, initialize, rpc } from './helpers.ts';
+import { tempFolder } from '../temp.ts';
 
 // The window tools against a fake app: it records each POST and answers as told.
 
@@ -36,7 +36,7 @@ let answer: { status: number; body: string };
 let agentToken: string;
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'skeinwise-window-'));
+  dir = tempFolder('skeinwise-window-');
   home = join(dir, 'home');
   store = demoRecord(dir, home);
   writeFileSync(join(home, 'token'), `${TOKEN}\n`);
@@ -58,7 +58,6 @@ beforeEach(async () => {
 afterEach(async () => {
   await new Promise((resolve) => app.close(resolve));
   store.db.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 async function open(p: number = port): Promise<McpServer<WindowCtx>> {

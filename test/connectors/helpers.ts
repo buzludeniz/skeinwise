@@ -2,8 +2,7 @@
 // test lists (anything else throws), and a fake browser that only ever comes back to 127.0.0.1. No test reaches a real
 // service, the real Keychain or a browser.
 
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { onTestFinished } from 'vitest';
 import { type Keychain, keychainItems } from '../../src/connectors/keychain.ts';
@@ -11,6 +10,7 @@ import { type Connection, putConnection } from '../../src/connectors/state.ts';
 import type { ServiceName, Token } from '../../src/connectors/types.ts';
 import { openHome } from '../../src/home.ts';
 import type { Store } from '../../src/store/store.ts';
+import { tempFolder } from '../temp.ts';
 
 export const NOW = '2026-11-25T12:00:00.000Z';
 
@@ -32,13 +32,6 @@ export function clock(start = NOW): Clock {
     set: (iso) => (t = iso),
     add: (minutes) => (t = new Date(Date.parse(t) + minutes * 60_000).toISOString()),
   };
-}
-
-/** A temp folder for the running test, removed when it ends, also when it fails. */
-export function tempFolder(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
 }
 
 export function tempHome(now: () => string): { home: string; store: Store } {

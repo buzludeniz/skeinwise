@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -11,6 +10,7 @@ import { fileRequest, pendingRequests, REQUESTS_FILE } from '../../src/mcp/reque
 import type { Store } from '../../src/store/store.ts';
 import { context, demoRecord } from './helpers.ts';
 import { expectMode } from '../modes.ts';
+import { tempFolder } from '../temp.ts';
 
 // `skeinwise mcp allow|deny|agents|lock|unlock`, called with a context built as the CLI builds it.
 
@@ -18,12 +18,11 @@ const NOW = '2026-11-25T09:00:00.000Z';
 let home: string;
 let store: Store;
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), 'skeinwise-mcp-cmd-'));
+  home = tempFolder('skeinwise-mcp-cmd-');
   store = openHome(home, () => NOW);
 });
 afterEach(() => {
   if (store.db.isOpen) store.db.close();
-  rmSync(home, { recursive: true, force: true });
 });
 
 async function mcp(args: string[], values: Record<string, unknown> = {}) {
@@ -131,15 +130,13 @@ describe('agent requests: mcp pending, confirm and refuse', () => {
   let demo: string;
   beforeEach(() => {
     store.db.close();
-    rmSync(home, { recursive: true, force: true });
-    demo = mkdtempSync(join(tmpdir(), 'skeinwise-mcp-req-'));
+    demo = tempFolder('skeinwise-mcp-req-');
     home = join(demo, 'home');
     store = demoRecord(demo, home);
   });
   afterEach(() => {
     // Closed first: Windows can't remove a folder while the record in it is open.
     store.db.close();
-    rmSync(demo, { recursive: true, force: true });
   });
 
   it('lists what agents asked for, makes the change on confirm, and drops it on refuse', async () => {

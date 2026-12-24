@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
@@ -20,6 +19,7 @@ import { serverKeyPath } from '../src/organiser/model.ts';
 import { RecordView } from '../src/organiser/record.ts';
 import { listRuns, startRun } from '../src/organiser/runs.ts';
 import type { Store } from '../src/store/store.ts';
+import { tempFolder } from './temp.ts';
 
 const NONE: Omit<RunOptions, 'task'> = { scope: { kind: 'all' }, engine: 'none', yes: false, budget: 0, progress: () => {} };
 const LATER = '2026-11-21T09:00:00.000Z'; // after the demo's today, so new entries sort last
@@ -42,7 +42,7 @@ function addNote(name: string, text: string): void {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'skeinwise-bg-'));
+  dir = tempFolder('skeinwise-bg-');
   home = join(dir, 'home');
   clock = DEMO_NOW;
   store = openHome(home, () => clock);
@@ -53,8 +53,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  store.db.close();
-  rmSync(dir, { recursive: true, force: true });
+  if (store.db.isOpen) store.db.close(); // one test closes it itself
 });
 
 describe('background organising', () => {

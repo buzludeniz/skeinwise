@@ -24,10 +24,10 @@ import {
   json,
   on,
   seedConnection,
-  tempFolder,
   tempHome,
 } from './helpers.ts';
 import { keyShaped } from '../samples.ts';
+import { tempFolder } from '../temp.ts';
 
 // Slack-shaped tokens are joined at run time, so the source holds no literal in Slack's key format.
 const USER_TOKEN = keyShaped('xo', 'xp-test-not-a-real-token');
