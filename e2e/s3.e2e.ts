@@ -1,6 +1,6 @@
 // The AI's status at the foot of the rail and the work drawer it opens, on the e2e record, whose setup ran every task
-// with No-AI (serve.ts). The drawer opens and closes from the keyboard with focus going in and back, takes Escape before
-// a side panel under it, and lists the setup's runs and this month's tokens.
+// with No-AI (serve.ts). The drawer opens and closes from the keyboard with focus going in and back, leaves focus where
+// a quick Tab put it, takes Escape before a side panel under it, and lists the setup's runs and this month's tokens.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -112,6 +112,27 @@ test('the rail says the organiser is idle, and the drawer opens and closes from 
   await expect(drawer).toBeHidden();
   await expect(status).toBeFocused();
 
+  expect(errors).toEqual([]);
+});
+
+test('the drawer leaves focus where a Tab pressed the moment it opens put it', async ({ page }) => {
+  const errors = watchErrors(page);
+  const rail = await openRecord(page);
+  // What that Tab does, done inside the page as the drawer shows: no key press from out here could be timed so.
+  await page.evaluate(() => {
+    new MutationObserver((_, observer) => {
+      const close = document.querySelector<HTMLElement>('#work-drawer button');
+      if (!close) return;
+      observer.disconnect();
+      close.focus();
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await rail.getByRole('button', { name: 'Organiser idle' }).press('Enter');
+  const drawer = page.getByRole('complementary', { name: 'Work' });
+  await expect(drawer).toBeVisible();
+  // The page has had time to take focus back.
+  await page.waitForTimeout(300);
+  await expect(drawer.getByRole('button', { name: 'Close' })).toBeFocused();
   expect(errors).toEqual([]);
 });
 

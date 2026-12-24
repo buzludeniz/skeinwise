@@ -40,6 +40,8 @@ The Neural view gets the fixes the Galaxy view had in 1.4.0, and a few of its ow
   own points again, even with the field emptied, and so did one still on its way when an agent cleared the lit points.
 - **Fit frames the Neural and Galaxy views for the window's new size** when the size changes while the camera is still on
   its way. It stopped at the old size's distance, a little too near or too far, until Fit was pressed again.
+- **A quick Tab in the work drawer stays where it went.** The drawer moved focus to its heading a moment after it opened,
+  and took it back from the Close button.
 - **The Neural view's figure keeps its credit** on a phone and on an empty record, where it was missing.
 - **The Neural view gets its real figure back after one failed load.** When the anatomy model could not be fetched, the
   built figure stood in until the page was reloaded; now the view asks for the model again each time it opens.

@@ -45,10 +45,10 @@ export function WorkDrawer({ onClose }: { onClose: () => void }) {
   const rows = workRows(input, now);
   const ticking = rows.some((r) => r.status === 'running');
 
-  useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-    void refresh();
-  }, []);
+  // A layout effect, as for Escape below: an effect waits for the next frame, and took back the focus a quick Tab had
+  // moved on to the Close button.
+  useLayoutEffect(() => heading.current?.focus({ preventScroll: true }), []);
+  useEffect(() => void refresh(), []);
 
   // "12 s so far" counts up while a run goes. Text, not motion.
   useEffect(() => {
