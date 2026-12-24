@@ -724,7 +724,15 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
     controls.minDistance = 0.6;
     controls.maxDistance = fitDist * 2.2;
     if (first) placeCamera(VIEW, fitDist);
-    else camera.position.multiplyScalar(fitDist / oldFit);
+    else {
+      const k = fitDist / oldFit;
+      camera.position.multiplyScalar(k);
+      // Fit, under way, goes on to the new size's distance, not to the one it set out for.
+      if (tween) {
+        tween.from.radius *= k;
+        tween.to.radius *= k;
+      }
+    }
     first = false;
     invalidate();
   }

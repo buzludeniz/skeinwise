@@ -2,9 +2,9 @@
 // in one of two galaxies, its switch and tools sit where the Graph's and the Neural view's do, a search lights stars and
 // fills the inspector, a star shows a tip and opens its entry, Reduce motion holds one still frame, Pause (or P) holds
 // the motion and plays it on, a reload with the same stars keeps the collision running, a person's zoom stays until Fit,
-// a lost graphics context stops the drawing, a browser without WebGL2 gets a card that offers the Graph, a phone gets
-// no sideways scroll, axe finds nothing serious, and at the 20,000-star cap the collision keeps its frame budget and
-// its still frame is made without a long task.
+// Fit frames the scene for the size the window ends at, a lost graphics context stops the drawing, a browser without
+// WebGL2 gets a card that offers the Graph, a phone gets no sideways scroll, axe finds nothing serious, and at the
+// 20,000-star cap the collision keeps its frame budget and its still frame is made without a long task.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -309,6 +309,31 @@ test('leaves the camera where a person put it until Fit', async ({ page }) => {
   // Fit hands the camera back.
   await page.locator('.brain-tools').getByRole('button', { name: 'Fit' }).click();
   await expect.poll(() => stats(page).then((s) => s.framing)).toBe(true);
+});
+
+test('frames the scene for the new size when the window changes size as Fit is pressed', async ({ page }) => {
+  // Held still, so Fit and the resize alone move the camera.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openGalaxy(page);
+  const distance = () => stats(page).then((s) => s.distance);
+  const opened = await distance();
+  // Where the camera frames the scene in a lower window.
+  const height = (px: string) => page.locator('.galaxy-stage').evaluate((el, h) => void (el.style.height = h), px);
+  await height('500px');
+  await expect.poll(distance).toBeGreaterThan(opened * 1.05);
+  const low = await distance();
+  await height('');
+  await expect.poll(distance).toBeCloseTo(opened, 3);
+
+  // Fit is pressed and the height changes in the same moment, inside the page: no key press from out here could be timed so.
+  await page.locator('.galaxy-stage').evaluate((el) => {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+    el.style.height = '500px';
+  });
+  // Fit measures the light again, so it may end a hair off where the scene opened.
+  await expect.poll(() => distance().then((d) => d / low)).toBeCloseTo(1, 1);
+  await page.waitForTimeout(1200);
+  expect((await distance()) / low).toBeCloseTo(1, 1);
 });
 
 test('stops drawing when the graphics card takes its context back', async ({ page }) => {
