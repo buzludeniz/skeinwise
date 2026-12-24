@@ -2,9 +2,10 @@
 // test lists (anything else throws), and a fake browser that only ever comes back to 127.0.0.1. No test reaches a real
 // service, the real Keychain or a browser.
 
-import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { onTestFinished } from 'vitest';
 import { type Keychain, keychainItems } from '../../src/connectors/keychain.ts';
 import { type Connection, putConnection } from '../../src/connectors/state.ts';
 import type { ServiceName, Token } from '../../src/connectors/types.ts';
@@ -33,9 +34,19 @@ export function clock(start = NOW): Clock {
   };
 }
 
+/** A temp folder for the running test, removed when it ends, also when it fails. */
+export function tempFolder(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
 export function tempHome(now: () => string): { home: string; store: Store } {
-  const home = join(mkdtempSync(join(tmpdir(), 'skeinwise-connectors-')), 'home');
-  return { home, store: openHome(home, now) };
+  const home = join(tempFolder('skeinwise-connectors-'), 'home');
+  const store = openHome(home, now);
+  // Runs before the folder goes (the last one registered is the first to run): Windows won't remove an open database.
+  onTestFinished(() => store.db.close());
+  return { home, store };
 }
 
 export class FakeKeychain implements Keychain {

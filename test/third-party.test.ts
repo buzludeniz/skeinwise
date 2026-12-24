@@ -1,17 +1,19 @@
 // The notices file for the packages the page bundles (release/third-party.ts): which module ids name a package, which
 // file holds its licence, and what the build plugin writes to dist/web.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { LICENSES_FILE, notice, noticesFile, packageRoot, thirdPartyLicenses, vendoredNotices } from '../release/third-party.ts';
 
 const root = join(import.meta.dirname, '..');
 
-/** A package folder with this package.json and these files, in a fresh node_modules. */
+/** A package folder with this package.json and these files, in a fresh node_modules that goes when the test ends. */
 function fakePackage(name: string, version: string, files: Record<string, string>, license = 'MIT'): string {
-  const dir = join(mkdtempSync(join(tmpdir(), 'skw-licences-')), 'node_modules', ...name.split('/'));
+  const temp = mkdtempSync(join(tmpdir(), 'skw-licences-'));
+  onTestFinished(() => rmSync(temp, { recursive: true, force: true }));
+  const dir = join(temp, 'node_modules', ...name.split('/'));
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name, version, license }));
   for (const [file, text] of Object.entries(files)) writeFileSync(join(dir, file), text);

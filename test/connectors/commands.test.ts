@@ -1,8 +1,7 @@
 // connect, connections and disconnect, run with a Ctx built here, the way the CLI will call them. The network, the
 // Keychain, the prompts and the browser are fakes; the only real request is the fake browser's, to 127.0.0.1.
 
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +24,7 @@ import {
   json,
   on,
   seedConnection,
+  tempFolder,
   tempHome,
 } from './helpers.ts';
 import { keyShaped } from '../samples.ts';
@@ -119,7 +119,7 @@ function slackNetwork(scopes = READ_SCOPES) {
 }
 
 function secretFile(text: string): string {
-  const path = join(mkdtempSync(join(tmpdir(), 'skeinwise-secret-')), 'secret.txt');
+  const path = join(tempFolder('skeinwise-secret-'), 'secret.txt');
   writeFileSync(path, `${text}\n`);
   return path;
 }
