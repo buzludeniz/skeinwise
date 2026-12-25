@@ -10,10 +10,13 @@ import { defineConfig } from 'vitest/config';
 // Windows gets longer time limits. Its CI runners are several times slower and vary from run to run: on 07cb338, four
 // tests that pass in a second or two elsewhere went past vitest's 5 s, and a sync hook past 10 s. The same commit
 // passed every test in the run before. Elsewhere the defaults stay, so a test that has grown slow still fails there.
+//
+// globalSetup gives the run a temp folder of its own, and fails the run when a test leaves anything in it.
 const windows = process.platform === 'win32';
 
 export default defineConfig({
   test: {
+    globalSetup: 'test/temp-folders.ts',
     ...(windows ? { testTimeout: 30_000, hookTimeout: 60_000 } : {}),
     coverage: {
       provider: 'v8',

@@ -4,8 +4,7 @@
 // the importer skips or flags one bad value instead of failing (M7), neither of those fails a file any more: what fails
 // one now is a file that can't be read.
 
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, chmodSync, mkdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../../src/cli.ts';
@@ -16,6 +15,7 @@ import { FileTable } from '../../src/live/files.ts';
 import { readFilesUnder } from '../../src/importers/detect.ts';
 import { openDb } from '../../src/store/db.ts';
 import { Store as RecordStore, type Store } from '../../src/store/store.ts';
+import { tempFolder } from '../temp.ts';
 
 const json = (o: object) => JSON.stringify(o) + '\n';
 // chmod can't make a file unreadable on Windows (it only sets the read-only bit), so these tests are POSIX-only.
@@ -43,7 +43,7 @@ let userHome: string;
 let projects: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'skeinwise-files-'));
+  dir = tempFolder('skeinwise-files-');
   home = join(dir, 'home');
   userHome = join(dir, 'me');
   projects = join(userHome, '.claude', 'projects', '-Users-me-proj');
@@ -51,7 +51,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 async function until(check: () => boolean, ms = 5000): Promise<void> {

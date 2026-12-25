@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { allowAgent, type Scope, setLocked } from '../../src/mcp/access.ts';
@@ -11,6 +10,7 @@ import type { Store } from '../../src/store/store.ts';
 import { keyShaped } from '../samples.ts';
 import { call, context, demoRecord, initialize } from './helpers.ts';
 import { expectMode } from '../modes.ts';
+import { tempFolder } from '../temp.ts';
 
 // The MCP log (MCP-7): every call an agent makes, served or refused, as one line in mcp-log.jsonl.
 
@@ -39,14 +39,13 @@ async function mcpLog(values: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'skeinwise-mcp-log-'));
+  dir = tempFolder('skeinwise-mcp-log-');
   home = join(dir, 'home');
   store = demoRecord(dir, home);
 });
 
 afterEach(() => {
   store.db.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 describe('the MCP log', () => {

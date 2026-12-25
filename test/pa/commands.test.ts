@@ -1,5 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, saveConfig } from '../../src/config.ts';
@@ -8,6 +6,7 @@ import { PA_COMMANDS, PA_FLAGS, PA_HELP } from '../../src/pa/commands.ts';
 import type { Store } from '../../src/store/store.ts';
 import { context } from '../mcp/helpers.ts';
 import { fillRecord, NOW } from './fixture.ts';
+import { tempFolder } from '../temp.ts';
 
 // The assistant's commands, called with a context built as the CLI builds it. The record folder holds a settings file
 // that points the local engine at a port nobody uses, and every context gets a fetch that fails the test if a command
@@ -21,14 +20,13 @@ const noNetwork = (async () => {
 }) as unknown as typeof fetch;
 
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), 'skeinwise-pa-cmd-'));
+  home = tempFolder('skeinwise-pa-cmd-');
   clock = NOW;
   store = fillRecord(openHome(home, () => clock));
   saveConfig(home, { ...DEFAULT_CONFIG, localUrl: 'http://127.0.0.1:8799/v1' });
 });
 afterEach(() => {
   store.db.close();
-  rmSync(home, { recursive: true, force: true });
 });
 
 async function run(command: string, args: string[] = [], values: Record<string, unknown> = {}, fetch: typeof globalThis.fetch = noNetwork) {

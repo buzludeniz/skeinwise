@@ -1,6 +1,5 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openHome } from '../../src/home.ts';
@@ -10,6 +9,7 @@ import { currentMark, finishRun, startRun, undoRun } from '../../src/organiser/r
 import { createNote } from '../../src/server/notes.ts';
 import { isBusy, openDb } from '../../src/store/db.ts';
 import { Store } from '../../src/store/store.ts';
+import { tempFolder } from '../temp.ts';
 
 // An agent's note save is filed under its own run even when another Skeinwise process (the app, the CLI, another
 // agent's server) reads the notes folder while the agent writes. The seam below runs that other reader right after a
@@ -61,7 +61,7 @@ function attempt(fn: () => unknown): 'done' | 'busy' {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'skeinwise-note-race-'));
+  dir = tempFolder('skeinwise-note-race-');
   home = join(dir, 'home');
   openHome(home, () => NOW).db.close();
   agent = connect();
@@ -73,7 +73,6 @@ afterEach(() => {
   seam.worker = null;
   agent.db.close();
   other.db.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 const versions = (store: Store, entryId: number) => store.history(entryId).map((v) => [v.editor, v.runId]);
