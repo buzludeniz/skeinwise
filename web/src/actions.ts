@@ -179,17 +179,23 @@ export function light(ids: Iterable<number>, label: string): void {
 }
 
 /**
- * Counts the searches that light entries, typed in the Brain's views (LitPanel.tsx, BrainView.tsx) or asked for by an
- * agent (agentWindow.ts): only the newest one's answer counts.
+ * Counts the searches that light entries: those typed in the Brain's views (LitPanel.tsx, BrainView.tsx) as they are
+ * typed, and an agent's (agentWindow.ts) as it lights them. Only the newest one's answer counts.
  */
 let searches = 0;
 
 /**
- * Takes a search's turn as it is asked for. The function returned says, once the search has answered, whether that
- * answer still counts: not after a newer search was asked for, or the light was cleared.
+ * Takes a search's turn as it is typed. The function returned says, once the search has answered, whether that answer
+ * still counts: not after a newer search took its turn, or the light was cleared.
  */
 export function startSearch(): () => boolean {
-  const turn = ++searches;
+  searches++;
+  return watchSearches();
+}
+
+/** The same for a search that takes no turn while it is on its way, so that those typed before it go on. */
+export function watchSearches(): () => boolean {
+  const turn = searches;
   return () => turn === searches;
 }
 

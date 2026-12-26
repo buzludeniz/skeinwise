@@ -39,11 +39,12 @@ function server(hits: number[] = []): void {
   });
 }
 
-/** Holds every search until the function returned lets the one for `q` answer with `hits`. */
-function heldServer(): (q: string, hits: number[]) => void {
+/** Holds every search until the function returned lets the one for `q` answer with `hits`, or fail. */
+function heldServer(): (q: string, hits: number[] | 'fails') => void {
   const waiting = new Map<string, (res: Response) => void>();
   vi.stubGlobal('fetch', (url: string) => new Promise<Response>((resolve) => waiting.set(new URL(url, 'http://x').searchParams.get('q')!, resolve)));
-  return (q, hits) => waiting.get(q)!(new Response(JSON.stringify({ hits: hits.map((id) => ({ id })) }), { status: 200 }));
+  return (q, hits) =>
+    waiting.get(q)!(hits === 'fails' ? new Response('{"error":"down"}', { status: 500 }) : new Response(JSON.stringify({ hits: hits.map((id) => ({ id })) }), { status: 200 }));
 }
 
 async function load() {
@@ -141,6 +142,50 @@ describe('applying an agent’s message', () => {
     await agents;
     expect(typed()).toBe(true);
     expect([...s.getState().lit!.ids]).toEqual([7, 8]);
+  });
+
+  it('leaves the person’s own search alone until it has points to light: not when its search fails, or was cleared', async () => {
+    const answer = heldServer();
+    const s = await load();
+    // The person's words are in the field and their search on its way when the agent asks for its own.
+    let typed = s.startSearch();
+    let agents = s.applyWindow(said({ type: 'highlight', query: 'rye' }));
+    answer('rye', 'fails');
+    await agents;
+    expect(s.getState().toasts.map((t) => t.text)).toEqual([expect.stringContaining('Claude Code asked to light “rye”, but the search failed')]);
+    expect(typed()).toBe(true);
+
+    typed = s.startSearch();
+    agents = s.applyWindow(said({ type: 'highlight', query: 'bread' }));
+    await s.applyWindow(said({ type: 'highlight' }));
+    answer('bread', [4]);
+    await agents;
+    expect(s.getState().lit).toBeNull();
+    expect(typed()).toBe(true);
+
+    // Once it lights points, it is the newest, and the person's earlier search lights nothing over them.
+    agents = s.applyWindow(said({ type: 'highlight', query: 'sourdough' }));
+    answer('sourdough', [7, 8]);
+    await agents;
+    expect([...s.getState().lit!.ids]).toEqual([7, 8]);
+    expect(typed()).toBe(false);
+    // Points an agent names need no search, and light at once.
+    typed = s.startSearch();
+    await s.applyWindow(said({ type: 'highlight', entryIds: [3] }));
+    expect([...s.getState().lit!.ids]).toEqual([3]);
+    expect(typed()).toBe(false);
+  });
+
+  it('stays where Back went when an agent’s search answers after it', async () => {
+    const answer = heldServer();
+    const s = await load();
+    await s.applyWindow(said({ type: 'show_in_brain', entryIds: [5], hubIds: [] }));
+    const late = s.applyWindow(said({ type: 'highlight', query: 'rye' }));
+    s.backFromAgent();
+    expect(s.getState()).toMatchObject({ view: 'threads', lit: null, driven: null });
+    answer('rye', [9]);
+    await late;
+    expect(s.getState()).toMatchObject({ view: 'threads', lit: null, driven: null });
   });
 
   it('opens a question, a hub or an entry; Close keeps the view and drops the caption', async () => {
