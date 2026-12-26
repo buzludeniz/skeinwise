@@ -2,9 +2,10 @@
 // in one of two galaxies, its switch and tools sit where the Graph's and the Neural view's do, a search lights stars and
 // fills the inspector, a star shows a tip and opens its entry, Reduce motion holds one still frame, Pause (or P) holds
 // the motion and plays it on, a reload with the same stars keeps the collision running, a person's zoom stays until Fit,
-// Fit frames the scene for the size the window ends at, a lost graphics context stops the drawing, a browser without
-// WebGL2 gets a card that offers the Graph, a phone gets no sideways scroll, axe finds nothing serious, and at the
-// 20,000-star cap the collision keeps its frame budget and its still frame is made without a long task.
+// a resize frames the scene for the size the window ends at, with Fit under way or not, a lost graphics context stops
+// the drawing, a browser without WebGL2 gets a card that offers the Graph, a phone gets no sideways scroll, axe finds
+// nothing serious, and at the 20,000-star cap the collision keeps its frame budget and its still frame is made without
+// a long task.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,6 +48,9 @@ interface Hook {
   onScreen(): [number, number, number][];
   setPaused(paused: boolean): void;
 }
+
+/** The scene's size as a test sets it; what is left out stays as the window has it. */
+type Size = { width?: string; height?: string };
 
 const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').trim();
 
@@ -311,30 +315,58 @@ test('leaves the camera where a person put it until Fit', async ({ page }) => {
   await expect.poll(() => stats(page).then((s) => s.framing)).toBe(true);
 });
 
-test('frames the scene for the new size when the window changes size as Fit is pressed', async ({ page }) => {
-  // Held still, so Fit and the resize alone move the camera.
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openGalaxy(page);
-  const distance = () => stats(page).then((s) => s.distance);
-  const opened = await distance();
-  // Where the camera frames the scene in a lower window.
-  const height = (px: string) => page.locator('.galaxy-stage').evaluate((el, h) => void (el.style.height = h), px);
-  await height('500px');
-  await expect.poll(distance).toBeGreaterThan(opened * 1.05);
-  const low = await distance();
-  await height('');
-  await expect.poll(distance).toBeCloseTo(opened, 3);
+/** Waits until the camera stands still, and says how far off it is. */
+async function standing(page: Page): Promise<number> {
+  // Longer than Fit's flight, so the camera has set off by the first look.
+  await page.waitForTimeout(1000);
+  let last = -1;
+  await expect
+    .poll(
+      async () => {
+        const before = last;
+        last = (await stats(page)).distance;
+        return last === before;
+      },
+      { intervals: [300] },
+    )
+    .toBe(true);
+  return last;
+}
 
-  // Fit is pressed and the height changes in the same moment, inside the page: no key press from out here could be timed so.
-  await page.locator('.galaxy-stage').evaluate((el) => {
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
-    el.style.height = '500px';
+// The width too, both ways: there it is mostly the light itself that says how far off the camera goes, not the window.
+for (const [change, from, to] of [
+  ['lower', {}, { height: '500px' }],
+  ['narrower', {}, { width: '680px' }],
+  ['wider', { width: '680px' }, {}],
+] as [string, Size, Size][]) {
+  test(`frames the scene for the size the window ends at when it gets ${change}, as Fit is pressed or with no Fit`, async ({ page }) => {
+    // Held still, so Fit and the resize alone move the camera.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openGalaxy(page);
+    /** Gives the scene a size, pressing Fit in the same moment if asked: inside the page, as no key press from out here
+     * could be timed so. */
+    const resize = async (size: Size, fit = false) => {
+      await page.locator('.galaxy-stage').evaluate(
+        (el, [{ width = '', height = '' }, press]) => {
+          if (press) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+          Object.assign(el.style, { width, height });
+        },
+        [size, fit] as const,
+      );
+      return standing(page);
+    };
+    // Each starts from a scene Fit has framed: there and back again, a wrong distance would come right by itself.
+    await resize(from, true);
+    const plain = await resize(to);
+    await resize(from, true);
+    const during = await resize(to, true);
+    // Fit pressed again in the new size has nothing left to put right.
+    await page.keyboard.press('f');
+    const right = await standing(page);
+    expect(plain / right).toBeCloseTo(1, 3);
+    expect(during / right).toBeCloseTo(1, 3);
   });
-  // Fit measures the light again, so it may end a hair off where the scene opened.
-  await expect.poll(() => distance().then((d) => d / low)).toBeCloseTo(1, 1);
-  await page.waitForTimeout(1200);
-  expect((await distance()) / low).toBeCloseTo(1, 1);
-});
+}
 
 test('stops drawing when the graphics card takes its context back', async ({ page }) => {
   const errors = watchErrors(page);

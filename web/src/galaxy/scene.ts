@@ -724,15 +724,14 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
     controls.minDistance = 0.6;
     controls.maxDistance = fitDist * 2.2;
     if (first) placeCamera(VIEW, fitDist);
-    else {
-      const k = fitDist / oldFit;
-      camera.position.multiplyScalar(k);
-      // Fit, under way, goes on to the new size's distance, not to the one it set out for.
-      if (tween) {
-        tween.from.radius *= k;
-        tween.to.radius *= k;
-      }
-    }
+    else if (tween) {
+      // Fit, under way, goes on to where the light is framed in the new size, not to where it was in the old one.
+      const { radius } = fitEnd(tween.to.theta);
+      tween.from.radius *= radius / tween.to.radius;
+      tween.to.radius = radius;
+    } else if (!userMoved && (still || fitDist !== oldFit)) frameNow();
+    // Where a person put the camera, it keeps the scene's size in the window.
+    else camera.position.multiplyScalar(fitDist / oldFit);
     first = false;
     invalidate();
   }
@@ -801,10 +800,24 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
     const want = d * Math.max(sorted[Math.floor(m * 0.98)]! / 0.74, sorted[m - 1]! / 0.92);
     return Math.min(fitDist * 1.1, Math.max((fitDist * FRAME_MIN) / FIT_R, want));
   }
-  /** Frames the light at once (a few rounds, as the perspective shifts with the distance). */
+  /** Frames the light at once (a few rounds, as the perspective shifts with the distance). The rounds always start from
+   * the same distance, so the same light in the same window is framed from the same place, whatever came before. */
   function frameNow() {
+    camera.position.setLength(fitDist);
     for (let k = 0; k < 3; k++) camera.position.setLength(frameDistance());
     frameTarget = camera.position.length();
+  }
+  /** Where Fit flies to: the usual height on the side `theta`, as far off as frames the light from there. */
+  function fitEnd(theta: number): Spherical {
+    const from = camera.position.clone();
+    const to = new Spherical(fitDist, ((90 - VIEW.el) * Math.PI) / 180, theta);
+    camera.position.setFromSpherical(to);
+    camera.lookAt(0, 0, 0);
+    frameNow();
+    to.radius = frameTarget;
+    camera.position.copy(from);
+    camera.lookAt(0, 0, 0);
+    return to;
   }
   function follow(dt: number) {
     frameClock += dt;
@@ -1258,8 +1271,7 @@ export function createGalaxyScene(o: GalaxySceneOptions): GalaxyScene | null {
   function fit() {
     userMoved = false;
     const from = new Spherical().setFromVector3(camera.position);
-    const to = new Spherical(frameDistance(), ((90 - VIEW.el) * Math.PI) / 180, from.theta);
-    tween = { t0: performance.now(), ms: 900, from, to };
+    tween = { t0: performance.now(), ms: 900, from, to: fitEnd(from.theta) };
     controls.autoRotate = false;
     resumeLater();
     invalidate();
