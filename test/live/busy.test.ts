@@ -4,14 +4,14 @@
 //
 // The record's connection gets busy_timeout 0 here, so the lock fails at once instead of after the store's own wait.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { isBusy, LiveCapture, readStatus } from '../../src/live/capture.ts';
 import { openHome } from '../../src/home.ts';
 import type { Store } from '../../src/store/store.ts';
+import { tempFolder } from '../temp.ts';
 
 let dir: string;
 let home: string;
@@ -20,7 +20,7 @@ let store: Store;
 let holder: DatabaseSync | undefined;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'skeinwise-busy-'));
+  dir = tempFolder('skeinwise-busy-');
   home = join(dir, 'home');
   vault = join(dir, 'Vault');
   mkdirSync(vault);
@@ -31,7 +31,6 @@ afterEach(() => {
   holder?.close();
   holder = undefined;
   store.db.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 /** Holds the record's write lock from a second connection, as `17_hold_lock.mjs` does. */

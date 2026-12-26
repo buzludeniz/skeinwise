@@ -1,5 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { notesDir } from '../../src/notes.ts';
@@ -17,6 +16,7 @@ import { findSchema, liveHubs, liveTags } from '../../src/organiser/views.ts';
 import type { Store } from '../../src/store/store.ts';
 import { keyShaped } from '../samples.ts';
 import { call, context, demoRecord, initialize, MODERN_VERSION, rpc } from './helpers.ts';
+import { tempFolder } from '../temp.ts';
 
 // The memory server's twelve tools, called as an agent would, against a record holding the demo. The agent is the one
 // whose token its environment carries; the name its client gives is only a label.
@@ -42,14 +42,13 @@ const WRITE_TOOLS = ['write_note', 'append_daily_note', 'tag_entries', 'not_mine
 const listed = async (s: McpServer<Caller>) => ((await rpc(s, 'tools/list')).result as { tools: { name: string }[] }).tools.map((t) => t.name);
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'skeinwise-mcp-'));
+  dir = tempFolder('skeinwise-mcp-');
   home = join(dir, 'home');
   store = demoRecord(dir, home);
   server = await open('claude-code', 'write');
 });
 afterEach(() => {
   store.db.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 async function firstHit(query: string): Promise<{ id: number; thread: { id: number } | null }> {

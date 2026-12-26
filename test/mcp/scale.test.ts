@@ -1,5 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { allowAgent } from '../../src/mcp/access.ts';
@@ -11,6 +9,7 @@ import { finishRun, startRun } from '../../src/organiser/runs.ts';
 import { inTransaction, openDb } from '../../src/store/db.ts';
 import { type EntryInput, Store } from '../../src/store/store.ts';
 import { call, context, demoRecord, initialize } from './helpers.ts';
+import { tempFolder } from '../temp.ts';
 
 // What a big record asks of the memory server: a hub with more members than one call can carry comes a page at a time,
 // and a server process builds its record view once, again only after the record changes.
@@ -23,7 +22,7 @@ let store: Store;
 let server: McpServer<Caller>;
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'skeinwise-mcp-scale-'));
+  dir = tempFolder('skeinwise-mcp-scale-');
   home = join(dir, 'home');
   store = demoRecord(dir, home);
   const { token } = allowAgent(home, 'claude-code', LATER, 'write');
@@ -33,7 +32,6 @@ beforeEach(async () => {
 afterEach(() => {
   vi.restoreAllMocks();
   store.db.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 /** `count` notes in a source of their own; returns the source's id and the notes' ids. */

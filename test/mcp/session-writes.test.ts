@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { allowAgent } from '../../src/mcp/access.ts';
@@ -10,6 +9,7 @@ import { MemorySession, WRITE_ROOM } from '../../src/mcp/session.ts';
 import { listRuns } from '../../src/organiser/runs.ts';
 import type { Store } from '../../src/store/store.ts';
 import { call, context, demoRecord, initialize } from './helpers.ts';
+import { tempFolder } from '../temp.ts';
 
 // A change an agent's tool has made is never reported to it as refused or failed: it would ask again, and the change
 // would be made twice. So a writing tool is refused before it runs when the session can't take its result, and a log
@@ -21,14 +21,13 @@ let home: string;
 let store: Store;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'skeinwise-mcp-writes-'));
+  dir = tempFolder('skeinwise-mcp-writes-');
   home = join(dir, 'home');
   store = demoRecord(dir, home);
 });
 
 afterEach(() => {
   store.db.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 const noteRuns = () => listRuns(store.db).filter((r) => r.task === 'note').length;

@@ -1,8 +1,7 @@
 // LS-03: `skeinwise live pending`, `live accept <n>` and `live reject <n>`, run as the CLI runs them (LIVE_COMMANDS
 // with the words after the subcommand). The capture side, Downloads going to pending, is in downloads.test.ts.
 
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Values } from '../../src/cli-organiser.ts';
@@ -11,6 +10,7 @@ import { openHome } from '../../src/home.ts';
 import { readImports } from '../../src/importers/detect.ts';
 import { LIVE_COMMANDS, LIVE_FLAGS } from '../../src/live/pending.ts';
 import type { ImportBatch, Store } from '../../src/store/store.ts';
+import { tempFolder } from '../temp.ts';
 
 let dir: string;
 let home: string;
@@ -18,7 +18,7 @@ let downloads: string;
 let store: Store;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'skeinwise-pending-'));
+  dir = tempFolder('skeinwise-pending-');
   home = join(dir, 'home');
   downloads = join(dir, 'Downloads');
   mkdirSync(downloads);
@@ -26,7 +26,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   store.db.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 const BREAD = [

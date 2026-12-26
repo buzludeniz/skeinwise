@@ -1,5 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, saveConfig } from '../../src/config.ts';
@@ -8,6 +6,7 @@ import { HttpError } from '../../src/server/app.ts';
 import { paRoutes } from '../../src/server/pa.ts';
 import type { Store } from '../../src/store/store.ts';
 import { fillRecord, NOW } from './fixture.ts';
+import { tempFolder } from '../temp.ts';
 
 // The assistant's routes, called the way app.ts calls a handler: the first route whose path and method match. The
 // settings point the local engine at a port nobody uses, and the fetch fails the test unless a test hands it a fake.
@@ -21,7 +20,7 @@ const noNetwork = (async () => {
 }) as unknown as typeof fetch;
 
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), 'skeinwise-pa-api-'));
+  home = tempFolder('skeinwise-pa-api-');
   clock = NOW;
   fetcher = noNetwork;
   store = fillRecord(openHome(home, () => clock));
@@ -29,7 +28,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   store.db.close();
-  rmSync(home, { recursive: true, force: true });
 });
 
 async function call(method: string, path: string, body?: Record<string, unknown>): Promise<any> {

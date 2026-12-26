@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { main } from '../../src/cli.ts';
@@ -17,6 +16,7 @@ import { currentMark, finishRun, getRun, listRuns, startRun, undoRun } from '../
 import { entryDetail } from '../../src/server/queries.ts';
 import { Store } from '../../src/store/store.ts';
 import { call, context, demoRecord, initialize } from './helpers.ts';
+import { tempFolder } from '../temp.ts';
 
 // MCP-5: an agent's save through the memory server is a run of its own. Its version names the agent (`agent:<name>`)
 // and carries the run's id, and `skeinwise undo <run>`, or undo_run once `mcp confirm` lets it, takes the save back: a
@@ -46,14 +46,13 @@ async function sw(...argv: string[]): Promise<{ code: number; out: string; err: 
 }
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'skeinwise-note-runs-'));
+  dir = tempFolder('skeinwise-note-runs-');
   home = join(dir, 'home');
   store = demoRecord(dir, home);
   server = await open('claude-code');
 });
 afterEach(() => {
   store.db.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 async function writeNote(title: string, body: string): Promise<{ entryId: number; runId: number; file: string }> {
