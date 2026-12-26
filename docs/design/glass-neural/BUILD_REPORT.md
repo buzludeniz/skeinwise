@@ -56,7 +56,7 @@ Choices made here, all easy to change:
 
 Files: `web/src/views/NeuralView.tsx`, `web/src/neural/{model,shape,scene}.ts`, `web/src/neural/neural.css`, small
 changes to the store, actions, seeds, `App.tsx` and `BrainView.tsx`, `docs/ui.md` and `CHANGELOG.md` (under
-Unreleased).
+1.3.0).
 
 ## Checks
 

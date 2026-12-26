@@ -130,12 +130,15 @@ describe('the pages that name releases', () => {
   const changelog = page('CHANGELOG.md');
   const REPO = 'https://github.com/buzludeniz/skeinwise';
   const links = new Map([...changelog.matchAll(/^\[([^\]]+)\]: (\S+)$/gm)].map((m) => [m[1], m[2]]));
-  /** Newest first: the versions whose link ends at their own tag. 1.0.0-rc.1 and 1.3.1 were never tagged. */
+  /** The sections without a tag of their own. A checkout in CI has no tags to ask, so they are named here. */
+  const neverTagged = ['1.3.1', '1.0.0-rc.1'];
+  /** Newest first: the versions whose link ends at their own tag. */
   const tagged = [...links].filter(([v, url]) => url?.endsWith(`v${v}`)).map(([v]) => v);
 
   it('link every CHANGELOG section, each release to what changed since the one before', () => {
     const sections = [...changelog.matchAll(/^## \[([^\]]+)\]/gm)].map((m) => m[1]);
     expect([...links.keys()]).toEqual(sections);
+    expect(sections.filter((v) => v !== 'Unreleased' && !tagged.includes(v))).toEqual(neverTagged);
     expect(tagged[0]).toBe(version);
     expect(links.get('Unreleased')).toBe(`${REPO}/compare/v${version}...HEAD`);
     tagged.forEach((v, i) => {
