@@ -38,8 +38,13 @@ The Neural view gets the fixes the Galaxy view had in 1.4.0, and a few of its ow
   a search that is still on its way.
 - **The same holds in the Graph and for an agent's searches.** In the Graph an earlier search that answered late lit its
   own points again, even with the field emptied, and so did one still on its way when an agent cleared the lit points.
-- **Fit frames the Neural and Galaxy views for the window's new size** when the size changes while the camera is still on
-  its way. It stopped at the old size's distance, a little too near or too far, until Fit was pressed again.
+  A search an agent asked for no longer lights its points, and opens the Brain, after Back was pressed.
+- **Fit frames all three views for the size the window ends at** when the size changes while the camera is still on its
+  way. It stopped at the old size's distance, too near or too far, until Fit was pressed again.
+- **The Galaxy view held still, and the Graph after Fit, follow the window's size.** Paused, or with Reduce motion on,
+  the galaxies came out up to a fifth too small or too big when the window's width changed. A Graph that had been
+  dragged or zoomed was no longer framed for a new size, even after Fit, and a window's edge drawn slowly left it as it
+  was.
 - **A quick Tab in the work drawer stays where it went.** The drawer moved focus to its heading a moment after it opened,
   and took it back from the Close button.
 - **The Neural view's figure keeps its credit** on a phone and on an empty record, where it was missing.

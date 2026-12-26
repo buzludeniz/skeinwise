@@ -166,7 +166,8 @@ layout shapes the cloud as a brain with a stem below it.
   originals (messages and files), wound in time order from the bottom up, so the oldest words sit lowest.
 - **Colour** is the group: project, folder, source, speaker or hub, chosen in the legend.
 - **Moving.** Drag to rotate, scroll or pinch to zoom, double-click a point to open it. The cloud turns slowly on its
-  own until you touch it, except in Clusters, which lies flat.
+  own until you touch it, except in Clusters, which lies flat. When the window changes size the whole cloud is framed
+  again, until you move the camera; Fit hands it back.
 - **Hover** shows a small card with the title, date and source.
 - **Top right:** a search field that lights up matching points and dims the rest, **Fit** (frames the whole cloud),
   and view settings (point size, line density, labels, slow turning).
@@ -202,12 +203,12 @@ drawn in 3D and generated in the page; nothing but the record is loaded.
   close button puts the scene back.
 - **Moving.** Drag to turn, scroll to zoom, double-click to fit, click a star to open its entry; hover names it. The
   camera turns slowly and keeps the scene in frame until a drag or a zoom; from then the camera stays where it was
-  put, and only Fit (or a double-click) sets it turning and framing again. It holds one still frame, from just after
-  the first pass, when the system asks for less motion or the browser draws without a graphics card (there Pause
-  can't play it), and it pauses while the tab is hidden. The still frame is worked out a slice at a time, so the page
-  never waits on it. When frames come slowly it steps down in turn: less gas and no bent light, then fewer pixels; it
-  steps back up once the frames have room again, and a browser that caps the frame rate (Low Power Mode, Energy
-  Saver) doesn't count as slow.
+  put, and only Fit (or a double-click) sets it turning and framing again. Held still, it frames the scene again when
+  the window changes size. It holds one still frame, from just after the first pass, when the system asks for less
+  motion or the browser draws without a graphics card (there Pause can't play it), and it pauses while the tab is
+  hidden. The still frame is worked out a slice at a time, so the page never waits on it. When frames come slowly it
+  steps down in turn: less gas and no bent light, then fewer pixels; it steps back up once the frames have room again,
+  and a browser that caps the frame rate (Low Power Mode, Energy Saver) doesn't count as slow.
 - **The record changing** (a note saved, an entry organised, an import) keeps the collision running with its clock
   and the camera, as long as the stars are the same entries in the same galaxies: new titles change nothing, a new
   area or date recolours the star now and moves it from the next collision. An entry added or removed, or one that
