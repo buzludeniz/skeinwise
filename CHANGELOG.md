@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's note
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-26
+
 The Neural view gets the fixes the Galaxy view had in 1.4.0, and a few of its own.
 
 ### Added
@@ -106,7 +108,8 @@ view draws a real nervous system: Z-Anatomy's, adapted.
 
 ## [1.3.1] - 2026-11-29
 
-The Neural view takes the app's theme and the Graph's controls, and moves.
+The Neural view takes the app's theme and the Graph's controls, and moves. 1.3.1 got no tag of its own: these changes
+came out with 1.4.0.
 
 ### Fixed
 
@@ -329,7 +332,11 @@ The record and the command line.
 - Dedupe and versions: importing again skips what is already in the record, and changed text becomes a new version.
 - Full-text search, the `skeinwise` command and an invented demo record.
 
-[Unreleased]: https://github.com/buzludeniz/skeinwise/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/buzludeniz/skeinwise/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/buzludeniz/skeinwise/compare/v1.4.0...v1.4.1
+[1.4.0]: https://github.com/buzludeniz/skeinwise/compare/v1.3.0...v1.4.0
+[1.3.1]: https://github.com/buzludeniz/skeinwise/compare/v1.3.0...e6b1138
+[1.3.0]: https://github.com/buzludeniz/skeinwise/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/buzludeniz/skeinwise/compare/v1.1.3...v1.2.0
 [1.1.3]: https://github.com/buzludeniz/skeinwise/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/buzludeniz/skeinwise/compare/v1.0.0...v1.1.2

@@ -21,8 +21,8 @@ Please never send real chats, notes or keys, yours or anyone else's.
 
 | Version | Fixes |
 |---|---|
-| 1.0.x, the latest release | Yes |
-| Before 1.0 | No: please update |
+| 1.4.x, the latest release | Yes |
+| Before 1.4 | No: please update |
 
 ## Scope
 

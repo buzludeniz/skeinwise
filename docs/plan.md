@@ -95,9 +95,8 @@ A browser extension, Notion and Evernote connectors, mobile apps, sync between c
 | v1.1.3 | The brain's time layouts: Stream, Week clock and Calendar |
 | v1.2.0 | Connect from the app, remembered browsers and `skeinwise open` |
 | v1.3.0 | The Neural view, in Graphite |
-| v1.3.1 | The Neural view in the app's theme, with the Graph's controls, moving and alive |
-| v1.4.0 | The Galaxy view: every entry a star in two galaxies that collide and merge around their black holes. Screenshots and clips in the README |
-| Next | The Neural view draws a real nervous system: Z-Anatomy's, adapted (CC BY-SA 4.0), with the built figure kept as the fallback |
+| v1.4.0 | The Galaxy view: every entry a star in two galaxies that collide and merge around their black holes. The Neural view in the app's theme, with the Graph's controls, moving and alive, and drawn as a real nervous system: Z-Anatomy's, adapted (CC BY-SA 4.0), with the built figure kept as the fallback. Screenshots and clips in the README |
+| v1.4.1 | The Neural view: Pause, zoom keys and a camera that stays where it is put |
 | Later | Work tools: read-only Gmail, Google Calendar, Todoist and Slack connectors, and the rest of README's [Coming later](../README.md#coming-later) |
 
 History: the first plan split the app and the MCP servers into v0.4.0 and v0.5.0; they ship together as v1.0.0.

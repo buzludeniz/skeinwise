@@ -12,6 +12,9 @@ const ROOT = join(import.meta.dirname, '..');
 /** A promise for a version number, or a feature left as not there yet. */
 const LATER = /\bcomes? in version|not available yet|in version 0\./i;
 
+/** A branch's note about itself. It is false from the moment it is merged, or released. */
+const UNMERGED = /\b(?:not\s+merged|unmerged|under\s+unreleased)\b/i;
+
 function markdown(path: string): string[] {
   const full = join(ROOT, path);
   if (!statSync(full).isDirectory()) return [path];
@@ -20,24 +23,36 @@ function markdown(path: string): string[] {
 
 const docs = ['README.md', 'CHANGELOG.md', ...markdown('docs')];
 
+/** Every place in the docs that matches, by file and line. A `\s+` in the words also finds them wrapped onto the next line. */
+const placesWith = (words: RegExp) =>
+  docs.flatMap((file) => {
+    const text = readFileSync(join(ROOT, file), 'utf8');
+    return [...text.matchAll(new RegExp(words, 'gi'))].map((m) => `${file}:${text.slice(0, m.index).split('\n').length}: ${m[0]}`);
+  });
+
 describe('README, CHANGELOG and docs', () => {
   it('are all read', () => {
     expect(docs).toEqual(expect.arrayContaining(['README.md', 'CHANGELOG.md', 'docs/plan.md', 'docs/ui.md', 'docs/security.md']));
   });
 
   it('promise nothing for a version number, and leave nothing "not available yet"', () => {
-    // A Windows checkout may end its lines with \r\n.
-    const found = docs.flatMap((file) =>
-      readFileSync(join(ROOT, file), 'utf8')
-        .split(/\r?\n/)
-        .flatMap((line, i) => (LATER.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : [])),
-    );
-    expect(found).toEqual([]);
+    expect(placesWith(LATER)).toEqual([]);
+  });
+
+  it("don't say that what they describe isn't merged or released", () => {
+    expect(placesWith(UNMERGED)).toEqual([]);
   });
 
   it("catches the first run's old wording and Settings' note", () => {
     expect(LATER.test('The agent servers come in version 0.5.')).toBe(true);
     expect(LATER.test('Not available yet. The choice is kept.')).toBe(true);
     expect(LATER.test('The record lives in ~/.skeinwise.')).toBe(false);
+  });
+
+  it("catches the build report's old notes, wrapped or not", () => {
+    expect(UNMERGED.test('plan rows); not merged, not tagged, not on npm.')).toBe(true);
+    expect(UNMERGED.test('`docs/ui.md` and `CHANGELOG.md` (under\r\nUnreleased).')).toBe(true);
+    expect(UNMERGED.test('The merged galaxy settles.')).toBe(false);
+    expect(UNMERGED.test('## [Unreleased]')).toBe(false);
   });
 });

@@ -1,12 +1,11 @@
 # Neural view in Graphite: build report
 
 > This describes 1.3.0 as built. Since 1.3.1 the view takes the app's theme instead of Graphite, uses the Graph's
-> switch, search and panels in place of its own toolbar, and moves on its own; see the CHANGELOG. After 1.4.0 the
+> switch, search and panels in place of its own toolbar, and moves on its own; see the CHANGELOG. Since 1.4.0 the
 > figure is the Z-Anatomy nervous system, adapted, with the built one kept as the fallback: see
 > [The Z-Anatomy figure](#the-z-anatomy-figure) at the end. The rest of this report is about the built figure.
 
-Branch `v1/neural-3d-graphite`, from `origin/main` at 1.2.0. Prepared as 1.3.0 (version, CHANGELOG, README and
-plan rows); not merged, not tagged, not on npm.
+Branch `v1/neural-3d-graphite`, from `origin/main` at 1.2.0. Merged into main on Nov 29, 2026 and tagged v1.3.0.
 
 This is step 3 of the glass-neural proposal (`docs/design/glass-neural/PROPOSAL.md` on the local branch
 `v1/design-glass-neural`, commits b569aed and e503cb7; that branch is not on GitHub). The mock-up it follows is
@@ -57,7 +56,7 @@ Choices made here, all easy to change:
 
 Files: `web/src/views/NeuralView.tsx`, `web/src/neural/{model,shape,scene}.ts`, `web/src/neural/neural.css`, small
 changes to the store, actions, seeds, `App.tsx` and `BrainView.tsx`, `docs/ui.md` and `CHANGELOG.md` (under
-Unreleased).
+1.3.0).
 
 ## Checks
 
@@ -169,8 +168,8 @@ Your running copy on port 7319 is not affected by any of this.
 
 ## The Z-Anatomy figure
 
-Branch `v1/neural-zanatomy`, stacked on the Galaxy view (`v1/galaxy-view`, PR #3, itself on PR #2). Not merged, not
-tagged, not on npm; in the CHANGELOG under Unreleased.
+Branch `v1/neural-zanatomy`, stacked on the Galaxy view (`v1/galaxy-view`, PR #3, itself on PR #2). Merged into
+main as PR #4 on Nov 29, 2026, and part of v1.4.0.
 
 **What changed.** The view draws the nervous system of [Z-Anatomy](https://www.z-anatomy.com) (`NervousSystem100.fbx`
 from github.com/LluisV/Z-Anatomy, branch PC-Version), under CC BY-SA 4.0. `docs/design/zanatomy/convert.mjs` turns it
