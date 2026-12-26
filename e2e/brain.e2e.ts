@@ -1,6 +1,7 @@
 // The clickable brain on the demo record: one click pins a card, the labels are buttons that Tab steps through
-// (hubs first), Esc puts things back in order, the selection holds still when the system asks for less motion, and
-// at the 20,000-point cap the brain keeps its frame budget. axe finds nothing serious in the brain's own states.
+// (hubs first), Esc puts things back in order, a search that answers late changes nothing, Fit frames the cloud for the
+// size the window ends at, the selection holds still when the system asks for less motion, and at the 20,000-point cap
+// the brain keeps its frame budget. axe finds nothing serious in the brain's own states.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,11 +13,12 @@ import { THEMES } from '../web/src/themes.ts';
 import { quietAgents } from './agents.ts';
 import { railTo } from './rail.ts';
 import { runFolder } from './run.ts';
+import { holdSearches } from './searches.ts';
 
 const token = () => readFileSync(join(runFolder(), 'home', 'token'), 'utf8').trim();
 
-/** Opens the brain on its seed view: `brain` opens on the default layout, Clusters; `brain-layout` on the Brain layout. */
-async function openBrain(page: Page, motion: 'reduce' | 'no-preference' = 'reduce', seed: 'brain' | 'brain-layout' = 'brain'): Promise<string[]> {
+/** Opens the brain on its seed view: `brain` opens on the default layout, Clusters, the others on the one they name. */
+async function openBrain(page: Page, motion: 'reduce' | 'no-preference' = 'reduce', seed: 'brain' | 'brain-layout' | 'calendar' = 'brain'): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   // Every request the page makes until the brain shows, so a page that never opens says where it stopped.
@@ -163,6 +165,115 @@ test("an entry's card lists its linked entries, lights its neighbours, and Esc p
   // The close button closes it too.
   await card(page).getByRole('button', { name: 'Close the card' }).click();
   await expect(card(page)).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('lights nothing for a search that answers after a newer one, or after the field was emptied', async ({ page }) => {
+  const { asked, answer } = await holdSearches(page);
+  const errors = await openBrain(page);
+  const search = page.getByRole('searchbox', { name: 'Light up matching points' });
+  const chip = page.locator('.lit-chip');
+
+  // "pla" is searched, "plan" is typed on, and "plan" answers first.
+  await search.pressSequentially('pla');
+  await asked('pla');
+  await search.press('n');
+  await answer('plan');
+  await expect(chip).toContainText('Lit: “plan” ·');
+  await answer('pla');
+  await expect(chip).toContainText('Lit: “plan” ·');
+
+  // Clearing the light drops a search still on its way, and so does emptying the field with nothing lit yet.
+  await search.press('t');
+  await asked('plant');
+  await chip.getByRole('button', { name: 'Clear the lit points' }).click();
+  await answer('plant');
+  await expect(chip).toBeHidden();
+  await search.fill('garden');
+  await asked('garden');
+  await search.fill('');
+  await answer('garden');
+  await expect(chip).toBeHidden();
+  await search.fill('bread');
+  await asked('bread');
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await answer('bread');
+  await expect(chip).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('Fit frames the whole cloud for the size the window ends at, after the camera was moved', async ({ page }) => {
+  // Calendar's labels stand at fixed spots of the cloud, all round it, and the cloud doesn't turn there: where they are
+  // on the screen says how the camera frames it. Motion is on, so Fit glides.
+  const errors = await openBrain(page, 'no-preference', 'calendar');
+  const host = page.locator('.brain-host');
+  const spots = () =>
+    page.locator('.brain-host .ring-label').evaluateAll((els) =>
+      els.map((el) => {
+        const { m41, m42 } = new DOMMatrix(getComputedStyle(el).transform);
+        return [Math.round(m41 + el.clientWidth / 2), Math.round(m42 + el.clientHeight / 2)];
+      }),
+    );
+  /** The labels' spots once the camera stands still. */
+  const standing = async () => {
+    await page.waitForTimeout(500);
+    let last = '';
+    await expect
+      .poll(
+        async () => {
+          const before = last;
+          last = JSON.stringify(await spots());
+          return last === before;
+        },
+        { intervals: [300], timeout: 30_000 },
+      )
+      .toBe(true);
+    return JSON.parse(last) as [number, number][];
+  };
+  /** Fit pressed again has nothing to put right, and every label is in the window. */
+  const framed = async () => {
+    const now = await standing();
+    const { width, height } = (await host.boundingBox())!;
+    expect(now.filter(([x, y]) => x < 0 || x > width || y < 0 || y > height)).toEqual([]);
+    await page.keyboard.press('f');
+    const again = await standing();
+    expect(Math.max(...now.flat().map((v, i) => Math.abs(v - again.flat()[i]!)))).toBeLessThanOrEqual(4);
+  };
+  await expect.poll(() => spots().then((s) => s.length)).toBeGreaterThan(5);
+  await standing();
+  const box = (await host.locator('canvas').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 20, { steps: 5 });
+  await page.mouse.up();
+
+  // Fit is pressed and the width changes in the same moment, inside the page, as no key press from out here could be
+  // timed so.
+  await host.evaluate((el) => {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+    el.style.width = '700px';
+  });
+  await framed();
+  // The window's edge drawn on slowly once Fit has arrived, a few pixels a frame.
+  await host.evaluate(async (el) => {
+    for (let width = 700; width >= 560; width -= 4) {
+      el.style.width = `${width}px`;
+      await new Promise(requestAnimationFrame);
+    }
+  });
+  await framed();
+
+  // A camera the person has moved since is left where it is: one press of plus is all that changes.
+  await page.keyboard.press('f');
+  await standing();
+  await host.locator('canvas').focus();
+  await page.keyboard.press('+');
+  const near = await standing();
+  await host.evaluate((el) => void (el.style.width = '700px'));
+  const wider = await standing();
+  // The window is wider about the same middle, and the picture keeps its size.
+  expect(Math.max(...wider.map(([x, y], i) => Math.max(Math.abs(x - 70 - near[i]![0]), Math.abs(y - near[i]![1]))))).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);
 });
 
@@ -445,6 +556,17 @@ function bigRecord(n: number, total: number): BrainData {
   };
 }
 
+/** Answers this page's saved settings (a layout picked) itself, so the record the tests after it open keeps its own. */
+async function keepSettings(page: Page): Promise<void> {
+  type Settings = { brain: Record<string, unknown> };
+  await page.route('**/api/settings', async (route) => {
+    if (route.request().method() === 'GET') return route.fallback();
+    const now = await api<Settings>(page, 'settings');
+    const saved = route.request().postDataJSON() as Partial<Settings>;
+    await route.fulfill({ status: 200, json: { ...now, brain: { ...now.brain, ...saved.brain } } });
+  });
+}
+
 interface Frames {
   /** Main-thread ms spent in requestAnimationFrame callbacks, per frame. */
   work: number[];
@@ -505,6 +627,8 @@ test.describe('at the cap', () => {
       (url) => url.pathname === '/api/brain',
       (route) => route.fulfill({ status: 200, contentType: 'application/json', body: record }),
     );
+    // It ends on Activity, and a record left there opens every later test's brain with the guide over the time list.
+    await keepSettings(page);
     // The Brain layout, which turns: Clusters lies flat.
     const errors = await openBrain(page, 'no-preference', 'brain-layout');
     await expect(page.locator('.legend-sample')).toContainText('Showing a sample: 20,000 of 25,000');

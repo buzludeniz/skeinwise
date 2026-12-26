@@ -289,6 +289,10 @@ export class BrainScene {
   private goal: Orbit | null = null;
   private turning = true;
   private touched = false;
+  /** Fit or a change of layout framed the whole cloud (or is on its way to), and nothing has moved the camera since. */
+  private fitted = false;
+  /** The canvas's shape, its width over its height, that the whole cloud was last framed for. */
+  private fitAspect = 1;
   /** The system asks for less motion: no turning, and moves, growth and camera glides land at once. Follows the setting live. */
   private reducedMotion: boolean;
   private readonly motionQuery: MediaQueryList | null;
@@ -587,11 +591,7 @@ export class BrainScene {
   setLayout(layout: Layout): void {
     if (layout === this.layout) return;
     this.moveTo(layout, true);
-    this.goal = this.fitOrbit(layout);
-    if (this.reducedMotion) {
-      this.orbit = this.goal;
-      this.goal = null;
-    }
+    this.fit();
   }
 
   get currentLayout(): Layout {
@@ -618,6 +618,7 @@ export class BrainScene {
     if (this.mode === 'strip' || !this.input || !this.anyLit) return;
     const f = frameOf(this.layoutOf(this.layout), this.lit, FOV, this.width / this.height);
     if (!f) return;
+    this.fitted = false;
     const goal = { yaw: this.orbit.yaw, pitch: this.orbit.pitch, dist: f.dist, target: new Vector3(...f.target) };
     if (this.reducedMotion) {
       this.orbit = goal;
@@ -628,6 +629,8 @@ export class BrainScene {
 
   /** Frames the whole cloud. */
   fit(animate = true): void {
+    this.fitted = true;
+    this.fitAspect = this.width / this.height;
     const goal = this.fitOrbit(this.layout);
     if (animate && !this.reducedMotion) this.goal = goal;
     else {
@@ -1321,7 +1324,8 @@ export class BrainScene {
     const h = Math.max(1, host.clientHeight);
     this.ratio = Math.min(2, window.devicePixelRatio || 1);
     if (w === this.width && h === this.height && this.renderer.getPixelRatio() === this.ratio) return;
-    const refit = Math.abs(w / h - this.width / this.height) > 0.01;
+    // Against the shape last framed, not the last one seen: an edge drawn slowly changes it by less than that a frame.
+    const refit = Math.abs(w / h - this.fitAspect) > 0.01;
     this.width = w;
     this.height = h;
     this.renderer.setPixelRatio(this.ratio);
@@ -1336,7 +1340,8 @@ export class BrainScene {
     this.markMat.uniforms.uScale!.value = scale;
     this.markMat.uniforms.uRatio!.value = this.ratio;
     this.backMat.uniforms.uAspect!.value = w / h;
-    if (refit && !this.touched) this.fit(false);
+    // A glide under way goes on, to where the cloud is framed in the new size.
+    if (refit && (!this.touched || this.fitted)) this.fit(this.goal !== null);
     if (this.labelEls.length && (w < 700) !== (this.labelEls.length <= 6)) this.buildLabels();
     this.dirty = true;
   }
@@ -1392,6 +1397,7 @@ export class BrainScene {
       this.turning = false;
       this.onTouch();
     }
+    this.fitted = false;
     this.goal = null;
   }
 

@@ -1,6 +1,6 @@
 // The page follows the agents' window messages (web/src/agentWindow.ts): each one moves the view and is captioned,
-// Back puts the view as it was before the agent's first move, the person's own input ends the agent's turn, and the
-// stream connects again after a growing wait, but not while the app is locked.
+// Back puts the view as it was before the agent's first move, a search that answers late changes nothing, the person's
+// own input ends the agent's turn, and the stream connects again after a growing wait, but not while the app is locked.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WindowRequest } from '../../src/mcp/window.ts';
@@ -39,16 +39,25 @@ function server(hits: number[] = []): void {
   });
 }
 
+/** Holds every search until the function returned lets the one for `q` answer with `hits`, or fail. */
+function heldServer(): (q: string, hits: number[] | 'fails') => void {
+  const waiting = new Map<string, (res: Response) => void>();
+  vi.stubGlobal('fetch', (url: string) => new Promise<Response>((resolve) => waiting.set(new URL(url, 'http://x').searchParams.get('q')!, resolve)));
+  return (q, hits) =>
+    waiting.get(q)!(hits === 'fails' ? new Response('{"error":"down"}', { status: 500 }) : new Response(JSON.stringify({ hits: hits.map((id) => ({ id })) }), { status: 200 }));
+}
+
 async function load() {
   const w = await import('../../web/src/agentWindow.ts');
   const store = await import('../../web/src/store.ts');
+  const { startSearch } = await import('../../web/src/actions.ts');
   store.setState({
     view: 'threads',
     layout: 'brain',
     grouping: 'source',
     brain: { hubs: [{ id: 4, name: 'Garden', entries: [10, 11] }] } as never,
   });
-  return { ...w, ...store };
+  return { ...w, ...store, startSearch };
 }
 
 const said = (m: Partial<WindowRequest> & { type: WindowRequest['type'] }) => ({ agent: 'Claude Code', ...m }) as WindowRequest;
@@ -88,6 +97,95 @@ describe('applying an agent’s message', () => {
     await s.applyWindow(said({ type: 'highlight' }));
     expect(s.getState().lit).toBeNull();
     expect(s.getState().driven).toMatchObject({ caption: 'Clearing the lit points', chips: [] });
+  });
+
+  it('clears the lit points for good: a search still on its way, the person’s or an agent’s, lights nothing after it', async () => {
+    const answer = heldServer();
+    const s = await load();
+    s.setState({ lit: { ids: new Set([1]), label: '“pla”' } });
+    // A search typed in one of the brain's views (LitPanel.tsx, BrainView.tsx) asks this before it lights its answer.
+    const typed = s.startSearch();
+    await s.applyWindow(said({ type: 'highlight' }));
+    expect(s.getState().lit).toBeNull();
+    expect(typed()).toBe(false);
+
+    // Nothing is lit now, and an agent's own search is dropped all the same.
+    const search = s.applyWindow(said({ type: 'highlight', query: 'sourdough' }));
+    await s.applyWindow(said({ type: 'highlight' }));
+    answer('sourdough', [7, 8]);
+    await search;
+    expect(s.getState().lit).toBeNull();
+    expect(s.getState().driven?.caption).toBe('Clearing the lit points');
+
+    // Words typed with nothing lit are still in the field, so their search goes on.
+    const kept = s.startSearch();
+    await s.applyWindow(said({ type: 'highlight' }));
+    expect(kept()).toBe(true);
+  });
+
+  it('lights only the newest search: an agent’s that answers after another was asked changes nothing', async () => {
+    const answer = heldServer();
+    const s = await load();
+    const older = s.applyWindow(said({ type: 'highlight', query: 'rye' }));
+    const newer = s.applyWindow(said({ type: 'highlight', query: 'sourdough' }));
+    answer('sourdough', [7, 8]);
+    await newer;
+    answer('rye', [3]);
+    await older;
+    expect([...s.getState().lit!.ids]).toEqual([7, 8]);
+    expect(s.getState().driven?.caption).toBe('Lighting “sourdough”');
+
+    // Nor does it take the view back from what the person has typed since.
+    const agents = s.applyWindow(said({ type: 'highlight', query: 'bread' }));
+    const typed = s.startSearch();
+    answer('bread', [4]);
+    await agents;
+    expect(typed()).toBe(true);
+    expect([...s.getState().lit!.ids]).toEqual([7, 8]);
+  });
+
+  it('leaves the person’s own search alone until it has points to light: not when its search fails, or was cleared', async () => {
+    const answer = heldServer();
+    const s = await load();
+    // The person's words are in the field and their search on its way when the agent asks for its own.
+    let typed = s.startSearch();
+    let agents = s.applyWindow(said({ type: 'highlight', query: 'rye' }));
+    answer('rye', 'fails');
+    await agents;
+    expect(s.getState().toasts.map((t) => t.text)).toEqual([expect.stringContaining('Claude Code asked to light “rye”, but the search failed')]);
+    expect(typed()).toBe(true);
+
+    typed = s.startSearch();
+    agents = s.applyWindow(said({ type: 'highlight', query: 'bread' }));
+    await s.applyWindow(said({ type: 'highlight' }));
+    answer('bread', [4]);
+    await agents;
+    expect(s.getState().lit).toBeNull();
+    expect(typed()).toBe(true);
+
+    // Once it lights points, it is the newest, and the person's earlier search lights nothing over them.
+    agents = s.applyWindow(said({ type: 'highlight', query: 'sourdough' }));
+    answer('sourdough', [7, 8]);
+    await agents;
+    expect([...s.getState().lit!.ids]).toEqual([7, 8]);
+    expect(typed()).toBe(false);
+    // Points an agent names need no search, and light at once.
+    typed = s.startSearch();
+    await s.applyWindow(said({ type: 'highlight', entryIds: [3] }));
+    expect([...s.getState().lit!.ids]).toEqual([3]);
+    expect(typed()).toBe(false);
+  });
+
+  it('stays where Back went when an agent’s search answers after it', async () => {
+    const answer = heldServer();
+    const s = await load();
+    await s.applyWindow(said({ type: 'show_in_brain', entryIds: [5], hubIds: [] }));
+    const late = s.applyWindow(said({ type: 'highlight', query: 'rye' }));
+    s.backFromAgent();
+    expect(s.getState()).toMatchObject({ view: 'threads', lit: null, driven: null });
+    answer('rye', [9]);
+    await late;
+    expect(s.getState()).toMatchObject({ view: 'threads', lit: null, driven: null });
   });
 
   it('opens a question, a hub or an entry; Close keeps the view and drops the caption', async () => {
