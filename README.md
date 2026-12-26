@@ -108,9 +108,7 @@ skein:
 | v1.1.3 | Three time layouts for the brain: Stream, Week clock and Calendar, each with How to read this, and open to agents through `set_layout` |
 | v1.2.0 | Connect agents from Settings, a name for each Claude Code account, Remember this browser so the bare address opens the record, and `skeinwise open` |
 | v1.3.0 | The Neural view: the Brain as a glass brain and spinal cord in the Graphite look, a search that lights its nerves, and the Graph one switch away |
-| v1.3.1 | The Neural view takes the app's theme and the Graph's controls, and comes alive: pulses run along its nerves and back, entries flash, and it turns again after a touch |
-| v1.4.0 | The Galaxy view: every entry a star in two galaxies that collide and merge around their black holes, one switch from Neural and the Graph. Screenshots and clips in this README |
-| Next | The Neural view draws a real nervous system: Z-Anatomy's brain, cord and nerves, adapted (CC BY-SA 4.0), with every pulse, light and label it had |
+| v1.4.0 | The Galaxy view: every entry a star in two galaxies that collide and merge around their black holes, one switch from Neural and the Graph. The Neural view draws a real nervous system, Z-Anatomy's brain, cord and nerves, adapted (CC BY-SA 4.0), in the app's theme and with the Graph's controls: pulses run along its nerves and back, and entries flash. Screenshots and clips in this README |
 | Later | Work tools: read-only Gmail, Google Calendar, Todoist and Slack connectors, and the rest of [Coming later](#coming-later) |
 
 ## Coming later

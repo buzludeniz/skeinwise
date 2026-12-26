@@ -1,5 +1,5 @@
-// The release machinery's checks: the package check (release/pack-check.ts, LS-20 and the audit's L17) and the
-// release workflow's refusals (release/check-tag.ts).
+// The release machinery's checks: the package check (release/pack-check.ts, LS-20 and the audit's L17), the release
+// workflow's refusals (release/check-tag.ts), and the pages that name releases, which must keep up with them.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -120,6 +120,45 @@ describe("the release workflow's refusals", () => {
     expect(changelogSection(changelog, '0.3.0')).toBe('- older');
     expect(changelogSection(changelog, '1.0.0-rc.1')).toBeUndefined();
     expect(changelogSection('## [1.0.0]\n\n## [0.3.0]\n- older', '1.0.0')).toBeUndefined();
+  });
+});
+
+describe('the pages that name releases', () => {
+  // A Windows checkout may end its lines with \r\n.
+  const page = (name: string) => readFileSync(join(root, name), 'utf8').replaceAll('\r\n', '\n');
+  const { version } = JSON.parse(page('package.json')) as { version: string };
+  const changelog = page('CHANGELOG.md');
+  const REPO = 'https://github.com/buzludeniz/skeinwise';
+  const links = new Map([...changelog.matchAll(/^\[([^\]]+)\]: (\S+)$/gm)].map((m) => [m[1], m[2]]));
+  /** Newest first: the versions whose link ends at their own tag. 1.0.0-rc.1 and 1.3.1 were never tagged. */
+  const tagged = [...links].filter(([v, url]) => url?.endsWith(`v${v}`)).map(([v]) => v);
+
+  it('link every CHANGELOG section, each release to what changed since the one before', () => {
+    const sections = [...changelog.matchAll(/^## \[([^\]]+)\]/gm)].map((m) => m[1]);
+    expect([...links.keys()]).toEqual(sections);
+    expect(tagged[0]).toBe(version);
+    expect(links.get('Unreleased')).toBe(`${REPO}/compare/v${version}...HEAD`);
+    tagged.forEach((v, i) => {
+      const before = tagged[i + 1];
+      expect(links.get(v)).toBe(before ? `${REPO}/compare/v${before}...v${v}` : `${REPO}/releases/tag/v${v}`);
+    });
+  });
+
+  it("list the tagged releases, then Later, in README's roadmap and the plan's milestones", () => {
+    const rows = (name: string, header: string) => {
+      const text = page(name);
+      expect(text).toContain(header);
+      const table = text.slice(text.indexOf(header)).split('\n\n')[0] ?? '';
+      return table.split('\n').slice(2).map((l) => l.split('|')[1]?.trim());
+    };
+    const expected = [...tagged.map((v) => `v${v}`).reverse(), 'Later'];
+    expect(rows('README.md', '| Release | What it brings |')).toEqual(expected);
+    expect(rows('docs/plan.md', '| Tag | Delivers |')).toEqual(expected);
+  });
+
+  it('promise fixes for the latest release in SECURITY.md', () => {
+    const minor = version.split('.').slice(0, 2).join('.');
+    expect(page('SECURITY.md')).toContain(`| ${minor}.x, the latest release | Yes |\n| Before ${minor} | No: please update |`);
   });
 });
 

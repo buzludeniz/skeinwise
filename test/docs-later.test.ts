@@ -12,6 +12,9 @@ const ROOT = join(import.meta.dirname, '..');
 /** A promise for a version number, or a feature left as not there yet. */
 const LATER = /\bcomes? in version|not available yet|in version 0\./i;
 
+/** A branch's note about itself. It is false from the moment it is merged. */
+const UNMERGED = /\bnot merged\b/i;
+
 function markdown(path: string): string[] {
   const full = join(ROOT, path);
   if (!statSync(full).isDirectory()) return [path];
@@ -20,19 +23,26 @@ function markdown(path: string): string[] {
 
 const docs = ['README.md', 'CHANGELOG.md', ...markdown('docs')];
 
+/** Every line of the docs that matches, with its place. */
+const linesWith = (words: RegExp) =>
+  docs.flatMap((file) =>
+    readFileSync(join(ROOT, file), 'utf8')
+      // A Windows checkout may end its lines with \r\n.
+      .split(/\r?\n/)
+      .flatMap((line, i) => (words.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : [])),
+  );
+
 describe('README, CHANGELOG and docs', () => {
   it('are all read', () => {
     expect(docs).toEqual(expect.arrayContaining(['README.md', 'CHANGELOG.md', 'docs/plan.md', 'docs/ui.md', 'docs/security.md']));
   });
 
   it('promise nothing for a version number, and leave nothing "not available yet"', () => {
-    // A Windows checkout may end its lines with \r\n.
-    const found = docs.flatMap((file) =>
-      readFileSync(join(ROOT, file), 'utf8')
-        .split(/\r?\n/)
-        .flatMap((line, i) => (LATER.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : [])),
-    );
-    expect(found).toEqual([]);
+    expect(linesWith(LATER)).toEqual([]);
+  });
+
+  it("don't say that what they describe isn't merged", () => {
+    expect(linesWith(UNMERGED)).toEqual([]);
   });
 
   it("catches the first run's old wording and Settings' note", () => {
