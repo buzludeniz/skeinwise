@@ -556,6 +556,17 @@ function bigRecord(n: number, total: number): BrainData {
   };
 }
 
+/** Answers this page's saved settings (a layout picked) itself, so the record the tests after it open keeps its own. */
+async function keepSettings(page: Page): Promise<void> {
+  type Settings = { brain: Record<string, unknown> };
+  await page.route('**/api/settings', async (route) => {
+    if (route.request().method() === 'GET') return route.fallback();
+    const now = await api<Settings>(page, 'settings');
+    const saved = route.request().postDataJSON() as Partial<Settings>;
+    await route.fulfill({ status: 200, json: { ...now, brain: { ...now.brain, ...saved.brain } } });
+  });
+}
+
 interface Frames {
   /** Main-thread ms spent in requestAnimationFrame callbacks, per frame. */
   work: number[];
@@ -616,6 +627,8 @@ test.describe('at the cap', () => {
       (url) => url.pathname === '/api/brain',
       (route) => route.fulfill({ status: 200, contentType: 'application/json', body: record }),
     );
+    // It ends on Activity, and a record left there opens every later test's brain with the guide over the time list.
+    await keepSettings(page);
     // The Brain layout, which turns: Clusters lies flat.
     const errors = await openBrain(page, 'no-preference', 'brain-layout');
     await expect(page.locator('.legend-sample')).toContainText('Showing a sample: 20,000 of 25,000');
