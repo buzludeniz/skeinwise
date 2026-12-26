@@ -711,8 +711,16 @@ export function createNeuralScene(o: NeuralSceneOptions): NeuralScene | null {
     controls.minDistance = fitDist * (trueScale ? 0.1 : 0.45);
     controls.maxDistance = fitDist * 1.6;
     if (first) placeCamera(views.front, fitDist);
-    // About the spot the camera looks at, which a zoom moves off the figure's middle.
-    else camera.position.sub(controls.target).multiplyScalar(fitDist / oldFit).add(controls.target);
+    else {
+      // About the spot the camera looks at, which a zoom moves off the figure's middle.
+      const k = fitDist / oldFit;
+      camera.position.sub(controls.target).multiplyScalar(k).add(controls.target);
+      // A flight under way (Fit) goes on to the new size's distance, not to the one it set out for.
+      if (tween) {
+        tween.from.radius *= k;
+        tween.dR *= k;
+      }
+    }
     first = false;
     labelLayer.setAttribute('viewBox', `0 0 ${W} ${H}`);
     invalidate();

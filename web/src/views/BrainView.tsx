@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Focus, Info, Plus, Search, SlidersHorizontal, X } from 'lucide-preact';
-import { clearLight, go, light, message, openEntry, openPanel, saveConfig, setBrainMode, setGrouping, setLayout, toast } from '../actions.ts';
+import { clearLight, go, light, message, openEntry, openPanel, saveConfig, setBrainMode, setGrouping, setLayout, startSearch, toast } from '../actions.ts';
 import { api, qs } from '../api.ts';
 import { PartCard } from '../brain/PartCard.tsx';
 import { indexOfPoint, KIND_NAMES, type Part, partAt } from '../brain/parts.ts';
@@ -268,6 +268,8 @@ function BrainSearch() {
   const timer = useRef(0);
   const run = (q: string) => {
     window.clearTimeout(timer.current);
+    // An earlier search may answer after this one, and that answer is dropped (as in LitPanel.tsx).
+    const counts = startSearch();
     if (!q.trim()) {
       clearLight();
       return;
@@ -275,12 +277,13 @@ function BrainSearch() {
     timer.current = window.setTimeout(async () => {
       try {
         const res = await api.get<{ hits: Hit[] }>(`search${qs({ q, limit: 500 })}`);
+        if (!counts()) return;
         light(
           res.hits.map((h) => h.id),
           `“${q.trim()}”`,
         );
       } catch (error) {
-        toast(`Search failed: ${message(error)}`, { tone: 'error' });
+        if (counts()) toast(`Search failed: ${message(error)}`, { tone: 'error' });
       }
     }, 180);
   };
@@ -300,7 +303,7 @@ function BrainSearch() {
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             setText('');
-            clearLight();
+            run('');
             (e.currentTarget as HTMLInputElement).blur();
           }
         }}

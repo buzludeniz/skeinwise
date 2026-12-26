@@ -2,16 +2,17 @@
 // lights its nerves and fills the inspector with the matches, an entry opens in the Reader, "Reduce transparency" makes
 // its panels solid, the switch goes to the Graph and back with the controls in the same places, a new entry shows as a
 // spark, Pause beside Fit holds the motion (and Reduce motion starts it paused), the camera stays where a drag or a zoom
-// put it until Fit, and looks at the same spot when the window changes size, plus and minus zoom, the search keeps every
-// letter typed, a late answer changes nothing once a newer search is typed (here or in the Galaxy view) or the light is
-// cleared, the figure's credit shows on a phone, a line says the figure is loading, a model that failed to load is asked
-// for again, a lost graphics context stops the drawing behind its card, and a browser without WebGL2 gets a card that
-// offers the Graph.
+// put it until Fit, and looks at the same spot when the window changes size, Fit frames the figure for the size the
+// window ends at, plus and minus zoom, the search keeps every letter typed, a late answer changes nothing once a newer
+// search is typed (here or in the Galaxy view) or the light is cleared, the figure's credit shows on a phone, a line
+// says the figure is loading, a model that failed to load is asked for again, a lost graphics context stops the drawing
+// behind its card, and a browser without WebGL2 gets a card that offers the Graph.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect as baseExpect, type Page, test } from '@playwright/test';
 import { runFolder } from './run.ts';
+import { holdSearches } from './searches.ts';
 
 const expect = baseExpect.configure({ timeout: 30_000 });
 
@@ -67,27 +68,6 @@ const pressOften = (page: Page, key: string, times: number) =>
 /** The search field, in whichever of the 3D views is open, and the list of what it lit. */
 const lightUp = (page: Page) => page.getByRole('searchbox', { name: 'Light up matching entries' });
 const inspector = (page: Page) => page.getByRole('complementary', { name: 'What is lit' });
-
-/** Holds each search back until the test lets it answer. `asked` waits until the page has sent it. */
-async function holdSearches(page: Page) {
-  const waiting = new Map<string, () => void>();
-  await page.route('**/api/search?*', async (route) => {
-    const q = new URL(route.request().url()).searchParams.get('q')!;
-    await new Promise<void>((resolve) => waiting.set(q, resolve));
-    await route.continue();
-  });
-  const asked = (q: string) => expect.poll(() => waiting.has(q)).toBe(true);
-  const answer = async (q: string) => {
-    await asked(q);
-    const done = page.waitForResponse((r) => new URL(r.url()).searchParams.get('q') === q);
-    waiting.get(q)!();
-    waiting.delete(q);
-    await (await done).finished();
-    // The page has had time to act on it.
-    await page.waitForTimeout(300);
-  };
-  return { asked, answer };
-}
 
 function watchErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -335,6 +315,31 @@ test('looks at the same spot from the same side when the window changes size aft
     expect(apart(after.from, before.from)).toBeLessThan(0.001);
     before = after;
   }
+});
+
+test('frames the whole figure for the new size when the window changes size as Fit is pressed', async ({ page }) => {
+  // The figure stands still, so Fit and the resize alone move the camera.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openNeural(page);
+  const distance = () => stats(page).then((s) => s.distance);
+  const tall = await distance();
+  // Where the camera frames the whole figure in a lower window.
+  const height = (px: string) => page.locator('.neural-stage').evaluate((el, h) => void (el.style.height = h), px);
+  await height('500px');
+  await expect.poll(distance).toBeGreaterThan(tall * 1.05);
+  const low = await distance();
+  await height('');
+  await expect.poll(distance).toBeCloseTo(tall, 3);
+
+  // Fit is pressed and the height changes in the same moment, inside the page: no key press from out here could be timed so.
+  await page.locator('.neural-stage').evaluate((el) => {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+    el.style.height = '500px';
+  });
+  await expect.poll(distance).toBeCloseTo(low, 3);
+  // And it stays so once the camera has arrived.
+  await page.waitForTimeout(1200);
+  expect(await distance()).toBeCloseTo(low, 3);
 });
 
 test('zooms in on the brain with plus, and back out with minus', async ({ page }) => {

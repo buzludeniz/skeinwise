@@ -10,7 +10,7 @@
 // unlocking connects it at once.
 
 import type { WindowRequest } from '../../src/mcp/window.ts';
-import { light, message, openEntry, openPanel, toast } from './actions.ts';
+import { clearLight, light, message, openEntry, openPanel, startSearch, toast, watchSearches } from './actions.ts';
 import { api, ApiError, qs } from './api.ts';
 import { plural } from './format.ts';
 import { type AppState, getState, setState, subscribe } from './store.ts';
@@ -52,6 +52,9 @@ function before(s: AppState): Before {
   };
 }
 
+/** Counts the agents' highlights: a search one of them asked for is dropped by a newer one, and by Back. */
+let asks = 0;
+
 /** Applies one message and captions it. A run of messages keeps the view from before the first, for Back. */
 export async function applyWindow(m: WindowRequest): Promise<void> {
   const s = getState();
@@ -70,23 +73,31 @@ export async function applyWindow(m: WindowRequest): Promise<void> {
     }
     case 'highlight': {
       // Lights points without moving the camera or closing what is open; with neither a query nor ids, it clears them.
+      const ask = ++asks;
       if (!m.query && !m.entryIds?.length) {
-        setState({ lit: null });
+        clearLight();
         caption('Clearing the lit points', []);
         return;
       }
+      // Words the person types meanwhile are newer, and it lights nothing over them. Until it has points to light, their
+      // own search goes on: this one may still fail, or be cleared.
+      const newest = watchSearches();
+      const counts = () => ask === asks && newest();
       let ids = m.entryIds ?? [];
       if (m.query) {
         try {
           const res = await api.get<{ hits: { id: number }[] }>(`search${qs({ q: m.query, limit: 500 })}`);
+          if (!counts()) return;
           ids = [...ids, ...res.hits.map((h) => h.id)];
         } catch (error) {
-          toast(`${m.agent} asked to light “${m.query}”, but the search failed: ${message(error)}`, { tone: 'error' });
+          if (counts()) toast(`${m.agent} asked to light “${m.query}”, but the search failed: ${message(error)}`, { tone: 'error' });
           return;
         }
       }
       const count = plural(new Set(ids).size, 'entry', 'entries');
       const what = m.query ? `“${m.query}”` : count;
+      // Lit now, it is the newest: a search typed before it lights nothing over it.
+      startSearch();
       // The points are in the brain, so a person reading elsewhere is taken there to see them.
       setState({ view: 'brain' });
       light(ids, m.reason || what);
@@ -117,8 +128,9 @@ export async function applyWindow(m: WindowRequest): Promise<void> {
   }
 }
 
-/** Back: the view as it was before the agent's first move, and no caption. */
+/** Back: the view as it was before the agent's first move, and no caption. An agent's search on its way is dropped. */
 export function backFromAgent(): void {
+  asks++;
   const d = getState().driven;
   if (d) setState({ ...d.before, driven: null, frameLit: false });
 }
